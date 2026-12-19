@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export type VehicleKind = 'plane' | 'heli';
+export type VehicleKind = 'plane' | 'heli' | 'glider';
 
 /** Gemeinsame Werte aller Fluggeräte (für Menü und Hangar). */
 export interface VehicleBase {
@@ -24,6 +24,8 @@ export interface VehicleModel {
   model: THREE.Group;
   /** Propeller (dreht sich um z), falls vorhanden */
   propeller?: THREE.Object3D;
+  /** Weitere Propeller (zweimotorige Flugzeuge) */
+  propellers?: THREE.Object3D[];
   /** Düsenflamme (leuchtet je nach Gas), falls vorhanden */
   flame?: THREE.Mesh;
   /** Hauptrotor (dreht sich um y) */
@@ -58,6 +60,8 @@ export interface VehiclePhysics {
   getForward(target: THREE.Vector3): THREE.Vector3;
   /** Blickrichtung der Verfolgerkamera */
   getCameraForward(target: THREE.Vector3): THREE.Vector3;
+  /** Schiebewinkel für Libelle/Wollfaden: -1..1 (+ = Faden weht nach rechts) */
+  readonly slip?: number;
   reset(position: THREE.Vector3, headingRad: number, speed: number, onGround?: boolean): void;
   /** Bewegt das Fluggerät. Gibt bei einem Absturz den Grund zurück, sonst null. */
   update(dt: number, c: VehicleControls, ground: GroundFn, slope: GroundFn): string | null;

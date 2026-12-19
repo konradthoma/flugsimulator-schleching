@@ -12,6 +12,8 @@ export interface PlaneStats extends VehicleBase {
   pitchRate: number;
   rollRate: number;
   yawRate: number;
+  /** Amphibium: kann auf Seen landen und dabei Löschwasser aufnehmen */
+  amphibian?: boolean;
   /** Baut das 3D-Modell */
   build: () => VehicleModel;
 }
@@ -71,6 +73,24 @@ export const PLANES: PlaneStats[] = [
     yawRate: 0.35,
     cameraDistance: 32,
     build: buildBlitz,
+  },
+  {
+    id: 'pelikan',
+    kind: 'plane',
+    price: 450,
+    agility: 0.35,
+    size: 16,
+    name: 'Pelikan',
+    description: 'Löschflugzeug mit Bootsrumpf. Landet auf Seen und tankt dabei Löschwasser.',
+    thrust: 9,
+    maxSpeed: 78, // ca. 280 km/h
+    stallSpeed: 25,
+    pitchRate: 0.75,
+    rollRate: 0.9,
+    yawRate: 0.35,
+    cameraDistance: 32,
+    amphibian: true,
+    build: buildPelikan,
   },
 ];
 
@@ -174,4 +194,48 @@ function buildBlitz(): VehicleModel {
     4.8,
   );
   return { model, flame };
+}
+
+/** Zweimotoriges Löschflugzeug mit Bootsrumpf und Schwimmern unter den Flügeln. */
+function buildPelikan(): VehicleModel {
+  const yellow = mat('#ffcf1f', 0.45);
+  const red = mat('#d3271f', 0.45);
+  const white = mat('#f2f2ee', 0.45);
+  const dark = mat('#1d2732', 0.2);
+  const grey = mat('#5c6167', 0.5);
+  const model = new THREE.Group();
+  const add = adder(model);
+
+  // Bootsrumpf: unten rot (Rumpfboden), oben gelb
+  add(new THREE.BoxGeometry(2.1, 1.0, 11), red, 0, -0.75, 0.2);
+  add(new THREE.BoxGeometry(2.1, 1.5, 9.5), yellow, 0, 0.5, 0.2);
+  add(new THREE.CylinderGeometry(0.95, 1.05, 2.4, 10, 1, false).rotateX(Math.PI / 2).scale(1, 1.2, 1), yellow, 0, 0.1, -5.5); // Nase
+  add(new THREE.BoxGeometry(1.9, 0.7, 1.6), dark, 0, 1.15, -4.2); // Cockpitscheiben
+  add(new THREE.BoxGeometry(1.2, 1.1, 4.5), yellow, 0, 0.9, 6.8); // Heck
+  // Schulterdecker
+  add(new THREE.BoxGeometry(19, 0.32, 2.4), yellow, 0, 1.55, -0.8);
+  add(new THREE.BoxGeometry(1.4, 0.33, 2.42), red, -8.9, 1.56, -0.8);
+  add(new THREE.BoxGeometry(1.4, 0.33, 2.42), red, 8.9, 1.56, -0.8);
+  // Leitwerk
+  add(new THREE.BoxGeometry(6.4, 0.18, 1.5), yellow, 0, 2.3, 8.4);
+  add(new THREE.BoxGeometry(0.22, 3.1, 2.1), red, 0, 2.6, 8.2);
+  // Schwimmer unter den Flügelspitzen
+  for (const side of [-1, 1]) {
+    add(new THREE.BoxGeometry(0.5, 0.5, 2.2), white, side * 7.6, 0.2, -0.6);
+    add(new THREE.BoxGeometry(0.12, 1.2, 0.3), grey, side * 7.6, 0.95, -0.6);
+  }
+  // Wassertank-Klappen am Rumpfboden
+  add(new THREE.BoxGeometry(1.4, 0.05, 2.2), grey, 0, -1.27, 0.6);
+  // zwei Motorgondeln mit Propellern
+  const propellers: THREE.Object3D[] = [];
+  for (const side of [-1, 1]) {
+    add(new THREE.CylinderGeometry(0.55, 0.62, 3.2, 10).rotateX(Math.PI / 2), yellow, side * 3.4, 1.3, -1.8);
+    const p = buildPropeller(-3.55, dark, grey);
+    p.position.x = side * 3.4;
+    p.position.y = 1.3;
+    p.scale.setScalar(1.4);
+    model.add(p);
+    propellers.push(p);
+  }
+  return { model, propellers };
 }

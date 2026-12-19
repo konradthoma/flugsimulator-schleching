@@ -20,6 +20,14 @@ const KEYS_PLANE = `
   <kbd>A</kbd>/<kbd>D</kbd> Seitenruder (am Boden: lenken)<br />
   <kbd>I</kbd> Höhenruder umkehren: <span class="opt-invert">aus</span><br />`;
 
+const KEYS_GLIDER = `
+  <kbd>W</kbd>/<kbd>S</kbd> Bremsklappen ein/aus<br />
+  <kbd>↑</kbd>/<kbd>↓</kbd> Nase runter/hoch<br />
+  <kbd>←</kbd>/<kbd>→</kbd> nach links/rechts kippen<br />
+  <kbd>A</kbd>/<kbd>D</kbd> Seitenruder (Faden mittig halten!)<br />
+  <kbd>R</kbd> Seil ausklinken<br />
+  <kbd>I</kbd> Höhenruder umkehren: <span class="opt-invert">aus</span><br />`;
+
 const KEYS_HELI = `
   <kbd>W</kbd>/<kbd>S</kbd> steigen/sinken<br />
   <kbd>↑</kbd>/<kbd>↓</kbd> vorwärts/rückwärts<br />
@@ -64,11 +72,12 @@ export class Hud {
   }
 
   /** Steuerungshilfe und Beschriftungen passend zum Fluggerät. */
-  setVehicleKind(kind: 'plane' | 'heli') {
-    this.throttleLabel.textContent = kind === 'heli' ? 'Rotor' : 'Gas';
+  setVehicleKind(kind: 'plane' | 'heli' | 'glider', waterBomber = false) {
+    this.throttleLabel.textContent = kind === 'heli' ? 'Rotor' : kind === 'glider' ? 'Klappen' : 'Gas';
     this.controls.innerHTML = `<b>Steuerung</b> <small>(K zum Ein-/Ausblenden)</small><br />
-      ${kind === 'heli' ? KEYS_HELI : KEYS_PLANE}
-      <kbd>C</kbd> Kamera wechseln<br />
+      ${kind === 'heli' ? KEYS_HELI : kind === 'glider' ? KEYS_GLIDER : KEYS_PLANE}
+      ${waterBomber ? '<kbd>B</kbd> Löschwasser abwerfen<br />' : ''}
+      <kbd>C</kbd> Kamera wechseln (Cockpit mit Instrumenten)<br />
       <kbd>H</kbd> Flughilfe: <span class="opt-assist">an</span><br />
       <kbd>P</kbd> Pause<br />
       <kbd>T</kbd> Zeitraffer (1× · 1,5× · 2× · 3×)<br />
@@ -115,6 +124,12 @@ export class Hud {
     this.popupEl.classList.add('show');
     window.clearTimeout(this.popupTimer);
     this.popupTimer = window.setTimeout(() => this.popupEl.classList.remove('show'), text.length > 6 ? 1200 : 350);
+  }
+
+  /** Uhrzeit, Wetter und Wind */
+  setWeatherLine(text: string) {
+    const el = $('hud-weather');
+    if (el.textContent !== text) el.textContent = text;
   }
 
   setPlace(text: string) {

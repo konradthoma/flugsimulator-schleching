@@ -1,6 +1,10 @@
 import { getVehicle, UPGRADES, VEHICLES, VehicleStats } from '../vehicles';
 import { formatTime, GameMode, resetSave, SaveData, ScoreEntry, Settings, writeSave } from '../game/save';
 import type { Mission } from '../game/missions';
+import { TIMES, WEATHER, weatherInfo, WeatherKind, formatClock } from '../world/weather';
+import type { LaunchKind } from '../game/launch';
+
+const ICON: Record<string, string> = { plane: '✈', heli: '🚁', glider: '🦅' };
 
 const maxSpeed = Math.max(...VEHICLES.map((v) => v.maxSpeed));
 
@@ -10,7 +14,6 @@ const SETTING_LABELS: [keyof Settings, string][] = [
   ['pointer', '➤ Wegweiser-Pfeil'],
   ['sound', '🔔 Töne'],
   ['engine', '🔊 Motorgeräusch'],
-  ['evening', '🌇 Abendstimmung'],
   ['wind', '🌬 Böiger Wind (schwerer)'],
 ];
 
@@ -68,6 +71,9 @@ export class PlaneMenu {
       if (box.dataset.setting) {
         this.save.settings[box.dataset.setting as keyof Settings] = box.checked;
         this.onSettingsChange();
+      } else if (box.dataset.clock !== undefined) {
+        this.save.clockRuns = box.checked;
+        this.onSettingsChange();
       } else if (box.dataset.upgrade) {
         this.save.upgrades[box.dataset.upgrade] = box.checked;
         writeSave(this.save);
@@ -110,17 +116,25 @@ export class PlaneMenu {
     const v = getVehicle(this.save.plane);
     if (!this.save.owned.includes(v.id)) return 'Erst im Hangar kaufen';
     if (this.save.mode === 'missions' && this.mission.heliOnly && v.kind !== 'heli') return 'Dafür brauchst du einen Hubschrauber 🚁';
+    if (this.save.mode === 'missions' && this.mission.waterBomber && !(v.kind === 'heli' || (v.kind === 'plane' && v.amphibian))) return 'Dafür brauchst du den Pelikan oder einen Hubschrauber 🚒';
     return null;
   }
 
   private handleClick(e: Event) {
-    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-tab],[data-mode],[data-mission],[data-vehicle],[data-buy],[data-buy-upgrade],[data-action]');
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-tab],[data-mode],[data-mission],[data-vehicle],[data-buy],[data-buy-upgrade],[data-action],[data-weather],[data-hour],[data-launch]');
     if (!el || !this.root.contains(el)) return;
     const d = el.dataset;
     if (d.tab) this.tab = d.tab as Tab;
     else if (d.mode) this.save.mode = d.mode as GameMode;
     else if (d.mission) this.save.mission = d.mission;
     else if (d.vehicle) this.save.plane = d.vehicle;
+    else if (d.weather) {
+      this.save.weather = d.weather as WeatherKind;
+      this.onSettingsChange();
+    } else if (d.hour) {
+      this.save.hour = Number(d.hour);
+      this.onSettingsChange();
+    } else if (d.launch) this.save.launch = d.launch as LaunchKind;
     else if (d.buy) this.buyVehicle(d.buy);
     else if (d.buyUpgrade) this.buyUpgrade(d.buyUpgrade);
     else if (d.action === 'start') return this.start();
@@ -176,7 +190,7 @@ export class PlaneMenu {
     const blocker = this.blocker();
     this.startBtn.dataset.action = 'start';
     this.startBtn.disabled = !!blocker;
-    this.startBtn.textContent = blocker ?? `Los geht's mit ${getVehicle(s.plane).name}! ${getVehicle(s.plane).kind === 'heli' ? '🚁' : '✈'}`;
+    this.startBtn.textContent = blocker ?? `Los geht's mit ${getVehicle(s.plane).name}! ${ICON[getVehicle(s.plane).kind]}`;
   }
 
   private renderPlay(): string {
@@ -203,7 +217,7 @@ export class PlaneMenu {
           return `<button class="mission${m.id === s.mission ? ' selected' : ''}" data-mission="${m.id}">
             <b>${m.name}${done !== undefined ? ' ✅' : ''}</b>
             <small>${esc(m.description)}</small>
-            <span class="tags">${m.heliOnly ? '<i>🚁 nur Hubschrauber</i>' : ''}<i>${reward}</i>${done !== undefined ? `<i>Bestzeit ${formatTime(done)}</i>` : ''}</span>
+            <span class="tags">${m.heliOnly ? '<i>🚁 nur Hubschrauber</i>' : ''}${m.waterBomber ? '<i>🚒 Pelikan oder 🚁</i>' : ''}<i>${reward}</i>${done !== undefined ? `<i>Bestzeit ${formatTime(done)}</i>` : ''}</span>
           </button>`;
         })
         .join('')}</div>`;
@@ -212,6 +226,15 @@ export class PlaneMenu {
     html += `<h2>Dein Fluggerät</h2><div class="cards">${this.ownedVehicles()
       .map((x) => this.vehicleCard(x, x.id === v.id, false))
       .join('')}</div>`;
+    if (v.kind === 'glider') {
+      const launches: { id: LaunchKind; title: string; text: string }[] = [
+        { id: 'winch', title: '🪝 Windenstart', text: 'Die Winde zieht dich in 30 Sekunden auf ca. 350 m. Nach dem Abheben steil hochziehen!' },
+        { id: 'aerotow', title: '🛩 Flugzeugschlepp', text: 'Ein Motorflugzeug schleppt dich am Seil auf 650 m. Bleib genau dahinter.' },
+      ];
+      html += `<h2>Wie startest du?</h2><div class="chips launch">${launches
+        .map((l) => `<button class="chip${s.launch === l.id ? ' selected' : ''}" data-launch="${l.id}">${l.title}<small>${l.text}</small></button>`)
+        .join('')}</div>`;
+    }
     const locked = VEHICLES.length - s.owned.length;
     if (locked > 0) html += `<p class="hint"><button class="link" data-tab="hangar">🔒 ${locked} weitere im Hangar – mit Punkten freischalten</button></p>`;
 
@@ -219,12 +242,27 @@ export class PlaneMenu {
       coins: 'Sammle Münzen: gold = 1 Punkt, blau = 5 Punkte. Alle Münzen geschafft = 50 Bonuspunkte.',
       race: 'Flieg durch alle Ringe in der richtigen Reihenfolge. Die Zeit startet am grünen Ring und stoppt am weißen Zielring.',
       missions: 'Für jede Mission gibt es Punkte – beim ersten Mal die volle Belohnung.',
-      free: 'Kein Ziel, keine Zeit: einfach fliegen. Du startest auf dem Flugplatz bei Schleching.',
+      free:
+        v.kind === 'glider'
+          ? 'Segelflug: Starte vom Flugplatz und such dir Aufwind – unter Quellwolken, über sonnigen Hängen oder am Hang, gegen den der Wind bläst. Das Vario piept, wenn es steigt.'
+          : 'Kein Ziel, keine Zeit: einfach fliegen. Du startest auf dem Flugplatz bei Schleching.',
       volcano:
         'Die Hochplatte ist ein Vulkan geworden! Je näher du am Krater fliegst, desto schneller gibt es Punkte. Weich den Lavabomben aus, flieg nicht zu lange durch die Asche und nicht zu tief über die Lava.',
     };
     html += `<p class="hint">${hints[s.mode]}</p>`;
+    html += this.renderWeather();
     return html;
+  }
+
+  private renderWeather(): string {
+    const s = this.save;
+    const w = weatherInfo(s.weather);
+    const nearest = TIMES.reduce((a, b) => (Math.abs(b.hour - s.hour) < Math.abs(a.hour - s.hour) ? b : a));
+    return `<h2>Wetter und Tageszeit</h2>
+      <div class="chips">${WEATHER.map((x) => `<button class="chip${x.id === s.weather ? ' selected' : ''}" data-weather="${x.id}">${x.title}</button>`).join('')}</div>
+      <p class="hint">${esc(w.hint)}</p>
+      <div class="chips">${TIMES.map((t) => `<button class="chip${t === nearest ? ' selected' : ''}" data-hour="${t.hour}">${t.title}<small>${formatClock(t.hour)} Uhr</small></button>`).join('')}</div>
+      <label class="clock-run"><input type="checkbox" data-clock ${s.clockRuns ? 'checked' : ''}/> 🕐 Uhr läuft weiter (1 Stunde pro Minute)</label>`;
   }
 
   private vehicleCard(v: VehicleStats, selected: boolean, shop: boolean): string {
@@ -237,7 +275,7 @@ export class PlaneMenu {
     }
     const attr = shop ? (owned ? `data-vehicle="${v.id}"` : '') : `data-vehicle="${v.id}"`;
     return `<div role="button" tabindex="0" class="card${selected ? ' selected' : ''}${!owned ? ' locked' : ''}" ${attr}>
-      <b>${v.kind === 'heli' ? '🚁' : '✈'} ${v.name}</b>
+      <b>${ICON[v.kind]} ${v.name}</b>
       <small>${esc(v.description)}</small>
       <span class="stat">Tempo<i style="width:${Math.round((v.maxSpeed / maxSpeed) * 100)}%"></i></span>
       <span class="stat">Wendigkeit<i style="width:${Math.round(v.agility * 100)}%"></i></span>

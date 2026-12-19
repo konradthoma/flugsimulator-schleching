@@ -26,6 +26,8 @@ export interface Mission {
   description: string;
   reward: number;
   heliOnly?: boolean;
+  /** Nur mit Löschflugzeug oder Hubschrauber */
+  waterBomber?: boolean;
   start: { position: THREE.Vector3; heading: number; onGround: boolean };
   steps: MissionStep[];
   /** Ganze Mission unter dieser Höhe über Grund fliegen */
@@ -355,7 +357,7 @@ export class Missions {
       case 'drop':
       case 'hover': {
         const inside = dist < s.radius && agl < (s.maxAgl ?? 50);
-        if (s.kind === 'drop' && v.kind === 'plane') {
+        if (s.kind === 'drop' && v.kind !== 'heli') {
           reached = inside;
         } else {
           const slow = v.speed < (s.kind === 'drop' ? 10 : 6);
