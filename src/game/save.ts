@@ -1,4 +1,6 @@
 /** Speichert den Spielstand im Browser (bleibt auch nach dem Schließen erhalten). */
+import type { WeatherKind } from '../world/weather';
+import type { LaunchKind } from './launch';
 
 export type GameMode = 'coins' | 'race' | 'missions' | 'free' | 'volcano';
 
@@ -13,7 +15,7 @@ export interface Settings {
   sound: boolean;
   /** Motorgeräusch */
   engine: boolean;
-  /** Abendstimmung statt Mittag */
+  /** Alte Einstellung "Abendstimmung" (jetzt über die Uhrzeit) */
   evening: boolean;
   /** Böiger Wind */
   wind: boolean;
@@ -51,6 +53,14 @@ export interface SaveData {
   settings: Settings;
   /** Zeitraffer (1, 1.5, 2 oder 3) */
   timeScale: number;
+  /** Wetter */
+  weather: WeatherKind;
+  /** Uhrzeit beim Start (Stunden, z. B. 13.5) */
+  hour: number;
+  /** Läuft die Uhr während des Flugs weiter? */
+  clockRuns: boolean;
+  /** Startart für das Segelflugzeug */
+  launch: LaunchKind;
 }
 
 const KEY = 'flugsim-schleching-save';
@@ -71,6 +81,10 @@ function defaults(): SaveData {
     highscores: { coins: [], race: [], volcano: [] },
     settings: { ...DEFAULT_SETTINGS },
     timeScale: 1,
+    weather: 'cumulus',
+    hour: 13,
+    clockRuns: false,
+    launch: 'winch',
   };
 }
 
@@ -89,6 +103,8 @@ export function loadSave(): SaveData {
         missions: { ...data.missions },
         highscores: { coins: data.highscores?.coins ?? [], race: data.highscores?.race ?? [], volcano: data.highscores?.volcano ?? [] },
       };
+      // früher gab es nur "Abendstimmung"
+      if (data.hour === undefined && data.settings?.evening) save.hour = 19.8;
       // Spielstand von vor dem Hangar: das zuletzt geflogene Flugzeug darf man behalten
       if (!Array.isArray(data.owned)) save.owned = [...new Set(['piccolo', save.plane])];
       if (!save.owned.includes(save.plane)) save.plane = 'piccolo';

@@ -22,6 +22,7 @@ export class Airfield {
   readonly width = WIDTH;
   readonly helipad: THREE.Vector3;
   private hangarPos = new THREE.Vector3();
+  private sock = new THREE.Group();
 
   constructor(private terrain: Terrain) {
     if (!this.useRealRunway()) this.findRunway();
@@ -217,7 +218,7 @@ export class Airfield {
 
   private buildWindsock() {
     const p = this.center.clone().addScaledVector(this.side, 40).addScaledVector(this.dir, this.length / 2 - 60);
-    const sock = new THREE.Group();
+    const sock = this.sock;
     sock.add(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 8, 6).translate(0, 4, 0), new THREE.MeshStandardMaterial({ color: '#dddddd' })));
     const cone = new THREE.Mesh(
       new THREE.CylinderGeometry(0.7, 0.35, 4, 8, 1, true).rotateZ(Math.PI / 2).translate(2.2, 7.6, 0),
@@ -227,5 +228,11 @@ export class Airfield {
     sock.position.set(p.x, this.terrain.heightAt(p.x, p.z), p.z);
     sock.rotation.y = 0.8;
     this.group.add(sock);
+  }
+
+  /** Windsack in den Wind drehen (zeigt dorthin, wohin der Wind weht) */
+  setWind(wind: THREE.Vector3) {
+    if (Math.hypot(wind.x, wind.z) < 0.3) return;
+    this.sock.rotation.y = Math.atan2(-wind.z, wind.x);
   }
 }

@@ -112,6 +112,83 @@ export class Sound {
     n.gain.gain.setTargetAtTime(on ? volume : 0, t, 0.15);
   }
 
+  // ---------- Segelflug: Variometer und Fahrtwind ----------
+  private varioNodes?: { osc: OscillatorNode; gain: GainNode; lfo: OscillatorNode; depth: GainNode };
+  private windNodes?: { src: AudioBufferSourceNode; filter: BiquadFilterNode; gain: GainNode };
+
+  /**
+   * Variometer-Ton wie im echten Segelflugzeug: Steigen = piepen, je schneller desto höher und hektischer;
+   * starkes Sinken = tiefer Dauerton. climb = null schaltet ihn aus.
+   */
+  vario(climb: number | null) {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    if (!this.varioNodes) {
+      const osc = ctx.createOscillator();
+      osc.type = 'square';
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 1800;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      // Rechteck-LFO schaltet den Ton an und aus (Piepen)
+      const lfo = ctx.createOscillator();
+      lfo.type = 'square';
+      const depth = ctx.createGain();
+      depth.gain.value = 0;
+      lfo.connect(depth).connect(gain.gain);
+      osc.connect(filter).connect(gain).connect(ctx.destination);
+      osc.start();
+      lfo.start();
+      this.varioNodes = { osc, gain, lfo, depth };
+    }
+    const n = this.varioNodes;
+    const t = ctx.currentTime;
+    const on = this.enabled && climb !== null;
+    const v = climb ?? 0;
+    const vol = 0.022;
+    if (on && v > 0.25) {
+      n.osc.frequency.setTargetAtTime(560 + Math.min(v, 6) * 110, t, 0.05);
+      n.lfo.frequency.setTargetAtTime(2 + Math.min(v, 6) * 1.2, t, 0.05);
+      n.gain.gain.setTargetAtTime(vol / 2, t, 0.03);
+      n.depth.gain.setTargetAtTime(vol / 2, t, 0.03);
+    } else if (on && v < -2) {
+      n.osc.frequency.setTargetAtTime(Math.max(180, 380 + v * 30), t, 0.1);
+      n.depth.gain.setTargetAtTime(0, t, 0.05);
+      n.gain.gain.setTargetAtTime(vol * 0.45, t, 0.1);
+    } else {
+      n.depth.gain.setTargetAtTime(0, t, 0.05);
+      n.gain.gain.setTargetAtTime(0, t, 0.05);
+    }
+  }
+
+  /** Rauschen des Fahrtwinds (Segelflugzeug ohne Motor) */
+  airflow(speed: number, active: boolean) {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    if (!this.windNodes) {
+      const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.Q.value = 0.7;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      src.connect(filter).connect(gain).connect(ctx.destination);
+      src.start();
+      this.windNodes = { src, filter, gain };
+    }
+    const n = this.windNodes;
+    const t = ctx.currentTime;
+    const on = active && this.enabled && this.engineEnabled;
+    n.filter.frequency.setTargetAtTime(300 + speed * 18, t, 0.2);
+    n.gain.gain.setTargetAtTime(on ? Math.min(0.05, 0.004 + (speed / 70) ** 2 * 0.05) : 0, t, 0.2);
+  }
+
   /** Tiefes Grollen (Vulkan); volume 0..1 */
   rumble(volume: number) {
     const ctx = this.ctx;

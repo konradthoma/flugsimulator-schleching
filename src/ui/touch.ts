@@ -28,6 +28,8 @@ export class TouchControls {
       <div class="stick"><div class="knob"></div></div>
       <div class="throttle-slider"><div class="fill"></div><div class="mid"></div><span>Gas</span></div>
       <div class="buttons">
+        <button data-action="release" class="extra" hidden>✂</button>
+        <button data-action="drop" class="extra" hidden>💧</button>
         <button data-action="camera">📷</button>
         <button data-action="assist">Hilfe</button>
         <button data-action="speed" class="speed">1×</button>
@@ -145,11 +147,17 @@ export class TouchControls {
   }
 
   /** Hubschrauber: Regler heißt "Rotor", die Mitte (schweben) ist markiert. */
-  setVehicleKind(kind: 'plane' | 'heli') {
+  setVehicleKind(kind: 'plane' | 'heli' | 'glider') {
     const slider = document.querySelector('.throttle-slider');
     if (!slider) return;
     slider.classList.toggle('heli', kind === 'heli');
-    slider.querySelector('span')!.textContent = kind === 'heli' ? 'Rotor' : 'Gas';
+    slider.querySelector('span')!.textContent = kind === 'heli' ? 'Rotor' : kind === 'glider' ? 'Klappen' : 'Gas';
+  }
+
+  /** Zusatzknöpfe nur zeigen, wenn sie gebraucht werden */
+  showExtra(action: 'release' | 'drop', on: boolean) {
+    const b = document.querySelector<HTMLButtonElement>(`#touch [data-action="${action}"]`);
+    if (b && b.hidden === on) b.hidden = !on;
   }
 
   /** Beschriftung des Zeitraffer-Knopfs */
@@ -162,7 +170,7 @@ export class TouchControls {
     if (this.throttleFill) this.throttleFill.style.height = `${Math.round(value * 100)}%`;
   }
 
-  wasPressed(action: 'camera' | 'assist' | 'restart' | 'menu' | 'pause' | 'speed'): boolean {
+  wasPressed(action: 'camera' | 'assist' | 'restart' | 'menu' | 'pause' | 'speed' | 'release' | 'drop'): boolean {
     return this.pressed.has(action);
   }
 

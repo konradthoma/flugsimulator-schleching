@@ -7,9 +7,16 @@ import { Airfield } from './world/airfield';
 import { geoToWorld } from './world/places';
 import { Explosion, Shadow, Wind } from './world/effects';
 import { Volcano } from './world/volcano';
+import { AirMass } from './world/airmass';
+import { NightLights } from './world/nightlights';
+import { formatClock, weatherInfo } from './world/weather';
 import { createPhysics, getVehicle, VehicleStats, withTurbo } from './vehicles';
 import { paintGold, VehicleModel, VehiclePhysics } from './vehicles/vehicle';
 import { HeliPhysics } from './physics/heliPhysics';
+import { GliderPhysics } from './physics/gliderPhysics';
+import { Launch, LaunchEvent } from './game/launch';
+import { FireMission } from './game/firefight';
+import { Cockpit } from './ui/cockpit';
 import { CoinField } from './game/coins';
 import { Race } from './game/race';
 import { Traffic } from './game/traffic';
@@ -29,10 +36,24 @@ document.getElementById('app')!.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.5, 40000);
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
+/** Im Cockpit verdeckt das Instrumentenbrett den unteren Teil: Blickmitte nach oben schieben */
+let panelHeight = 0;
+function updateProjection() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  if (panelHeight > 0) {
+    camera.setViewOffset(w, h + panelHeight, 0, panelHeight, w, h);
+    camera.aspect = w / (h + panelHeight);
+  } else {
+    camera.clearViewOffset();
+    camera.aspect = w / h;
+  }
   camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
+  if (panelHeight > 0) panelHeight = cockpit.panelHeight;
+  updateProjection();
 });
 
 const START = new THREE.Vector3(0, 0, 3000); // südlich von Schleching, Blick nach Norden
@@ -67,6 +88,23 @@ const wind = new Wind();
 const volcano = new Volcano(terrain);
 scene.add(volcano.group, volcano.lightObject);
 volcano.onBlast = (d) => sound.rumble(THREE.MathUtils.clamp(1 - d / 12000, 0, 1));
+const airmass = new AirMass(terrain);
+scene.add(airmass.group);
+// Über dem Lavasee steigt heiße Luft: kräftiger Aufwind
+airmass.extraLift = (x, y, z) => {
+  if (!volcano.visible) return 0;
+  const c = volcano.crater;
+  if (y > c.y + 2200) return 0;
+  const r2 = (x - c.x) ** 2 + (z - c.z) ** 2;
+  return 6.5 * Math.exp(-r2 / (500 * 500));
+};
+const nightLights = new NightLights(terrain, airfield);
+scene.add(nightLights.group);
+const launch = new Launch(terrain, airfield);
+scene.add(launch.group);
+const fire = new FireMission(terrain);
+scene.add(fire.group);
+missions.list.push(fire.mission);
 
 // ---------- Orte ----------
 // Echte Orte, Inseln und Gipfel aus OpenStreetMap; angezeigt wird der nächstgelegene
@@ -103,6 +141,19 @@ const touch = new TouchControls();
 const sound = new Sound();
 const hud = new Hud();
 const menu = new PlaneMenu(save, missions.list, applySettings);
+const cockpit = new Cockpit(touch.enabled);
+/** Uhrzeit im Spiel (Stunden) */
+let hour = save.hour;
+let skyTimer = 0;
+/** Abwurfknopf gedrückt (wird in der Simulation verbraucht) */
+let dropRequest = false;
+/** Tatsächliche Geschwindigkeit (mit Wind) und Steigen */
+const velocity = new THREE.Vector3();
+let climb = 0;
+let turnRate = 0;
+let lastHeading = 0;
+let slipEstimate = 0;
+let wingRest = 0;
 hud.show();
 
 type State = 'menu' | 'flying' | 'crashed' | 'finished';
@@ -143,8 +194,23 @@ function setVehicle(base: VehicleStats) {
   model = base.build();
   if (save.upgrades.gold) paintGold(model.model);
   scene.add(model.model);
-  hud.setVehicleKind(stats.kind);
+  hud.setVehicleKind(stats.kind, canFightFire());
   touch.setVehicleKind(stats.kind);
+  cockpit.setKind(stats.kind);
+  nightLights.attach(model.model, stats.size);
+}
+
+/** Kann dieses Fluggerät Löschwasser tragen? */
+function canFightFire() {
+  return stats.kind === 'heli' || (stats.kind === 'plane' && !!stats.amphibian);
+}
+
+/** Wetter und Uhrzeit an Himmel und Luft weitergeben */
+function setConditions(respawn: boolean) {
+  const w = weatherInfo(save.weather);
+  sky.setConditions(w, hour);
+  if (respawn) airmass.setConditions(w, hour, vehicle.position);
+  else airmass.refresh(w, hour);
 }
 
 /** Einstellungen aus dem Menü übernehmen. */
@@ -154,7 +220,8 @@ function applySettings() {
   coins.beaconsVisible = s.beacons;
   sound.enabled = s.sound;
   sound.engineEnabled = s.engine;
-  sky.setEvening(s.evening);
+  hour = save.hour;
+  setConditions(true);
   if (!s.pointer) hud.setCoinPointer(null);
   writeSave(save);
 }
@@ -186,17 +253,29 @@ function setVolcano(on: boolean): boolean {
 }
 
 function startFlight() {
+  launch.stop();
   coins.group.visible = mode === 'coins';
   race.group.visible = mode === 'race';
   const volcanoChanged = setVolcano(mode === 'volcano');
-  const airSpeed = stats.kind === 'plane' ? stats.stallSpeed * 1.8 : 15;
+  const airSpeed = stats.kind === 'plane' ? stats.stallSpeed * 1.8 : stats.kind === 'glider' ? 26 : 15;
+  hour = save.hour;
   const onGroundAt = (p: THREE.Vector3, heading: number) =>
     vehicle.reset(new THREE.Vector3(p.x, terrain.heightAt(p.x, p.z), p.z), heading, 0, true);
+
+  /** Segelflugzeug: am Anfang der Bahn an Winde oder Schleppflugzeug hängen */
+  const gliderStart = () => {
+    onGroundAt(airfield.threshold, airfield.heading);
+    setConditions(true);
+    launch.begin(save.launch, vehicle as GliderPhysics, airmass.nearestThermal(airfield.center, 6000));
+  };
+  if (mission?.id === fire.mission.id && mode === 'missions') fire.begin(stats.kind === 'heli');
+  else fire.stop();
 
   if (mode === 'missions' && mission) {
     missions.begin(mission);
     const st = mission.start;
-    if (st.onGround) onGroundAt(st.position, st.heading);
+    if (st.onGround && stats.kind === 'glider') gliderStart();
+    else if (st.onGround) onGroundAt(st.position, st.heading);
     else vehicle.reset(st.position, st.heading, airSpeed);
   } else {
     missions.stop();
@@ -205,6 +284,7 @@ function startFlight() {
       vehicle.reset(race.startPosition, race.startHeading, airSpeed);
     } else if (mode === 'free') {
       if (stats.kind === 'heli') onGroundAt(airfield.helipad, airfield.heading);
+      else if (stats.kind === 'glider') gliderStart();
       else onGroundAt(airfield.threshold, airfield.heading);
     } else if (mode === 'volcano') {
       // In der Luft über dem Achental, mit Blick auf den Vulkan
@@ -220,13 +300,17 @@ function startFlight() {
       coins.reset();
     }
   }
+  if (!launch.towing) setConditions(true);
   flightScore = 0;
+  dropRequest = false;
+  wingRest = 0;
+  lastHeading = vehicle.headingDeg;
   state = 'flying';
   paused = false;
   outsideTime = 0;
   wasOnGround = vehicle.onGround;
   model.model.visible = cameraMode === 'chase';
-  hintShown = vehicle.onGround;
+  hintShown = vehicle.onGround && !launch.towing;
   hud.setMessage(hintShown ? startHint() : '');
   hud.setWarning(null);
   syncModel(0);
@@ -235,6 +319,7 @@ function startFlight() {
 }
 
 function startHint() {
+  if (stats.kind === 'glider') return 'Leertaste: neuer Start an der Winde oder im Schlepp';
   if (stats.kind === 'heli') return touch.enabled ? 'Schieb den Rotor-Regler über die Mitte zum Abheben' : 'Halte W zum Abheben';
   return touch.enabled ? 'Gas ganz hoch, dann ab ca. ' + Math.round(stats.stallSpeed * 3.6) + ' km/h Knüppel zu dir ziehen' : `W = Gas geben, ab ca. ${Math.round(stats.stallSpeed * 3.6)} km/h mit ↓ abheben`;
 }
@@ -295,8 +380,21 @@ function snapCamera() {
 }
 
 function updateCamera(dt: number) {
+  const cockpitOn = cameraMode === 'cockpit' && state !== 'crashed' && state !== 'menu';
+  if (cockpitOn !== panelHeight > 0) {
+    cockpit.setVisible(cockpitOn);
+    panelHeight = cockpitOn ? cockpit.panelHeight : 0;
+    updateProjection();
+  }
   if (cameraMode === 'cockpit' && state !== 'crashed') {
-    const offset = stats.kind === 'heli' ? tmp.set(0, 0.5, -1.4) : tmp.set(0, 1.0, -0.6);
+    const offset =
+      stats.kind === 'heli'
+        ? tmp.set(0, 0.5, -1.4)
+        : stats.kind === 'glider'
+          ? tmp.set(0, 0.55, -1.5)
+          : stats.id === 'pelikan'
+            ? tmp.set(0, 1.35, -4.1)
+            : tmp.set(0, 1.0, -0.6);
     camera.position.copy(vehicle.position).add(offset.applyQuaternion(vehicle.quaternion));
     camera.quaternion.copy(vehicle.quaternion);
     return;
@@ -391,7 +489,13 @@ function handleRace(dt: number) {
 function handleMission(dt: number, agl: number) {
   const m = mission;
   if (!m) return;
-  const event = state === 'flying' ? missions.update(dt, prevPos, vehicle, agl) : null;
+  const isFire = m.id === fire.mission.id;
+  const event = isFire
+    ? fire.update(dt, vehicle.position, velocity, vehicle.onGround, agl, dropRequest && state === 'flying', airmass.wind)
+    : state === 'flying'
+      ? missions.update(dt, prevPos, vehicle, agl)
+      : null;
+  dropRequest = false;
   if (event?.type === 'step') {
     sound.success();
     hud.popup(event.text);
@@ -414,8 +518,48 @@ function handleMission(dt: number, agl: number) {
     hud.setMessage(`❌ ${event.reason}\nMission nicht geschafft\n${againText()}`);
   }
   const done = state === 'finished';
+  if (isFire) {
+    const scooper = stats.kind === 'plane';
+    hud.setTopInfo(`🔥 ${fire.burning} ${fire.burning === 1 ? 'Brandherd' : 'Brandherde'}`, done ? `${m.name} · ${formatTime(fire.elapsed)}` : `${formatTime(fire.elapsed)} · ${fire.statusText(agl, scooper)}`);
+    pointTo(done ? undefined : fire.target);
+    return;
+  }
   hud.setTopInfo(`🎯 ${formatTime(missions.elapsed)}`, done ? m.name : missions.statusText(agl));
   pointTo(done ? undefined : missions.target);
+}
+
+// ---------- Segelflug ----------
+function handleLaunchEvent(ev: LaunchEvent | null) {
+  if (!ev) return;
+  if (ev.type === 'broken') {
+    sound.fail();
+    hud.setMessage(`⚠ ${ev.text}`);
+    window.setTimeout(() => state === 'flying' && hud.setMessage(''), 4500);
+  } else {
+    sound.success();
+    hud.popup(ev.text.length > 24 ? 'Ausgeklinkt ✂' : ev.text);
+    if (ev.text.length > 24) {
+      hud.setMessage(ev.text);
+      window.setTimeout(() => state === 'flying' && hud.setMessage(''), 3500);
+    }
+  }
+}
+
+/** Freiflug mit dem Segelflugzeug: Thermik zeigen und prüfen, ob der Platz noch erreichbar ist */
+function handleSoaring() {
+  if (launch.towing) {
+    hud.setTopInfo(launch.kind === 'winch' ? '🪝 Windenstart' : '🛩 Flugzeugschlepp', launch.statusText());
+    pointTo(undefined);
+    return;
+  }
+  const d = Math.hypot(vehicle.position.x - airfield.center.x, vehicle.position.z - airfield.center.z);
+  const height = vehicle.position.y - airfield.center.y - 120; // mit Sicherheitshöhe für die Platzrunde
+  const reach = height * 25 - d; // Gleitzahl 25 mit Reserve
+  const reachText = vehicle.onGround ? '' : reach > 0 ? ` · Flugplatz erreichbar (${(d / 1000).toFixed(1).replace('.', ',')} km)` : ' · ⚠ Flugplatz zu weit – Landefeld suchen!';
+  const thermal = airmass.thermalFactor > 0.05 && !vehicle.onGround ? airmass.nearestThermal(vehicle.position) : null;
+  hud.setTopInfo(`🦅 ${Math.round(vehicle.position.y - airfield.center.y)} m`, `${thermal ? 'Der Pfeil zeigt zur nächsten Thermik' : 'Der Pfeil zeigt zum Flugplatz'}${reachText}`);
+  if (vehicle.onGround) return pointTo(undefined);
+  pointTo(thermal && reach > -1500 ? thermal : airfield.center);
 }
 
 // ---------- Vulkan ----------
@@ -461,7 +605,13 @@ function handleTraffic() {
 function syncModel(dt: number) {
   model.model.position.copy(vehicle.position);
   model.model.quaternion.copy(vehicle.quaternion);
+  // Segelflugzeug im Stand: ein Flügel liegt auf dem Boden
+  if (stats.kind === 'glider') {
+    wingRest += ((vehicle.onGround && vehicle.speed < 4 ? 0.09 : 0) - wingRest) * Math.min(1, dt * 2);
+    if (wingRest > 0.001) model.model.rotateZ(wingRest);
+  }
   if (model.propeller) model.propeller.rotation.z += dt * (20 + vehicle.throttle * 60);
+  for (const p of model.propellers ?? []) p.rotation.z += dt * (20 + vehicle.throttle * 60);
   if (model.flame) model.flame.scale.set(1, 1, 0.2 + vehicle.throttle * (0.9 + Math.random() * 0.25));
   if (model.rotor) model.rotor.rotation.y -= dt * (vehicle.onGround && vehicle.throttle < 0.4 ? 9 + vehicle.throttle * 30 : 26);
   if (model.tailRotor) model.tailRotor.rotation.x += dt * 45;
@@ -478,7 +628,7 @@ openMenu();
 
 // Zum Landen zählt auch der Wasserspiegel (dort gibt es dann aber einen Absturz)
 const groundAt = (x: number, z: number) => terrain.surfaceAt(x, z);
-const slopeAt = (x: number, z: number) => terrain.slopeAt(x, z, 8);
+const slopeAt = (x: number, z: number) => (terrain.isLake(x, z) ? 0 : terrain.slopeAt(x, z, 8));
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && state === 'flying') paused = true;
@@ -488,22 +638,44 @@ document.addEventListener('visibilitychange', () => {
 function simulate(dt: number) {
   const clampAxis = (v: number) => Math.max(-1, Math.min(1, v));
   prevPos.copy(vehicle.position);
-  wind.update(dt, save.settings.wind);
-  const reason = vehicle.update(
-    dt,
-    {
-      throttle: input.axis('KeyS', 'KeyW'),
-      pitch: clampAxis(input.axis('ArrowUp', 'ArrowDown') + touch.pitch) * (invertPitch && stats.kind === 'plane' ? -1 : 1),
-      roll: clampAxis(input.axis('ArrowLeft', 'ArrowRight') + touch.roll),
-      yaw: input.axis('KeyA', 'KeyD'),
-      assist,
-    },
-    groundAt,
-    slopeAt,
-  );
-  if (!vehicle.onGround) vehicle.position.addScaledVector(wind.velocity, dt);
+  wind.update(dt, save.settings.wind || weatherInfo(save.weather).precipitation !== 'none');
+  const controls = {
+    throttle: input.axis('KeyS', 'KeyW'),
+    pitch: clampAxis(input.axis('ArrowUp', 'ArrowDown') + touch.pitch) * (invertPitch && stats.kind !== 'heli' ? -1 : 1),
+    roll: clampAxis(input.axis('ArrowLeft', 'ArrowRight') + touch.roll),
+    yaw: input.axis('KeyA', 'KeyD'),
+    assist,
+  };
+  // Schieben schätzen (für die Kugel im Wendezeiger); der Segler rechnet es selbst
+  slipEstimate += ((vehicle.onGround || stats.kind === 'heli' ? 0 : controls.roll * 0.5 - controls.yaw * 0.7) * (assist ? 0.3 : 1) - slipEstimate) * Math.min(1, dt * 3);
+
+  const p = vehicle.position;
+  const air = state === 'flying' || state === 'finished' ? airmass.verticalAt(p.x, p.y, p.z) : 0;
+  if (vehicle instanceof GliderPhysics) {
+    const aglNow = p.y - terrain.surfaceAt(p.x, p.z);
+    handleLaunchEvent(launch.update(dt, vehicle, controls, aglNow));
+    vehicle.airVertical = air;
+  }
+  const reason = vehicle.update(dt, controls, groundAt, slopeAt);
+  if (!vehicle.onGround) {
+    // Wind versetzt das Fluggerät; der Hubschrauber mit Flughilfe hält von selbst dagegen
+    const heliHold = stats.kind === 'heli' && assist;
+    if (!heliHold) vehicle.position.addScaledVector(airmass.wind, dt);
+    vehicle.position.addScaledVector(wind.velocity, dt);
+    // Thermik und Hangwind heben auch Motorflugzeuge etwas an
+    if (stats.kind !== 'glider') vehicle.position.y += air * (stats.kind === 'heli' ? (heliHold ? 0.15 : 0.4) : 0.6) * dt;
+  }
+  const amphibian = stats.kind === 'plane' && !!stats.amphibian;
   if (reason) crash(reason);
-  else if (vehicle.onGround && terrain.isWater(vehicle.position.x, vehicle.position.z)) crash('Im Wasser gelandet – dafür bräuchte man ein Wasserflugzeug!');
+  else if (vehicle.onGround && !amphibian && terrain.isWater(vehicle.position.x, vehicle.position.z)) crash('Im Wasser gelandet – dafür bräuchte man ein Wasserflugzeug!');
+  else if (vehicle.onGround && amphibian && terrain.isWater(vehicle.position.x, vehicle.position.z) && !terrain.isLake(vehicle.position.x, vehicle.position.z)) crash('Im Fluss gelandet – zu schmal für den Pelikan!');
+
+  // tatsächliche Bewegung (mit Wind) für Instrumente und Löschwasser
+  velocity.subVectors(vehicle.position, prevPos).divideScalar(Math.max(dt, 1e-4));
+  climb = vehicle.onGround ? 0 : velocity.y;
+  const dh = ((vehicle.headingDeg - lastHeading + 540) % 360) - 180;
+  lastHeading = vehicle.headingDeg;
+  turnRate += (dh / Math.max(dt, 1e-4) - turnRate) * Math.min(1, dt * 4);
 
   const ground = terrain.surfaceAt(vehicle.position.x, vehicle.position.z);
   const agl = vehicle.position.y - ground;
@@ -516,7 +688,10 @@ function simulate(dt: number) {
     // Landung erkannt
     if (vehicle.onGround && !wasOnGround && state === 'flying') {
       sound.success();
-      hud.popup('Gelandet ✓');
+      const onWater = terrain.isLake(vehicle.position.x, vehicle.position.z);
+      const away = Math.hypot(vehicle.position.x - airfield.center.x, vehicle.position.z - airfield.center.z) > 700;
+      hud.popup(onWater ? 'Gewassert ✓' : stats.kind === 'glider' && away ? 'Außenlandung ✓' : 'Gelandet ✓');
+      if (stats.kind === 'glider' && mode === 'free') hud.setMessage(startHint());
     }
     wasOnGround = vehicle.onGround;
 
@@ -524,6 +699,7 @@ function simulate(dt: number) {
     else if (mode === 'race') handleRace(dt);
     else if (mode === 'missions') handleMission(dt, agl);
     else if (mode === 'volcano') handleVolcano(dt, agl);
+    else if (stats.kind === 'glider') handleSoaring();
     else {
       const d = Math.hypot(vehicle.position.x - airfield.center.x, vehicle.position.z - airfield.center.z);
       hud.setTopInfo('🕊 Freiflug', d > 600 ? 'Der Pfeil zeigt zum Flugplatz' : 'Flugplatz Unterwössen');
@@ -559,7 +735,7 @@ function simulate(dt: number) {
     heading: vehicle.headingDeg,
     throttle: vehicle.throttle,
     stalled: vehicle.stalled,
-    verticalSpeed: vehicle.verticalSpeed,
+    verticalSpeed: stats.kind === 'glider' ? vehicle.verticalSpeed : climb,
     onGround: vehicle.onGround,
   });
 }
@@ -585,6 +761,8 @@ function frame() {
       showTimeScale();
       hud.popup(`⏩ ${String(timeScale).replace('.', ',')}×`);
     }
+    if ((input.wasPressed('KeyR') || touch.wasPressed('release')) && vehicle instanceof GliderPhysics) handleLaunchEvent(launch.release(vehicle));
+    if (input.wasPressed('KeyB') || touch.wasPressed('drop')) dropRequest = true;
     if (input.wasPressed('Space') || touch.wasPressed('restart')) startFlight();
     if (input.wasPressed('KeyM') || touch.wasPressed('menu')) openMenu();
   }
@@ -607,10 +785,31 @@ function frame() {
     for (let i = 0; i < steps && (state === 'flying' || state === 'finished'); i++) simulate((dt * timeScale) / steps);
   }
 
-  const engineKind = stats.kind === 'heli' ? 'heli' : model.flame ? 'jet' : 'prop';
-  sound.engine(engineKind, vehicle.throttle, vehicle.speed, active && state !== 'crashed');
+  const flying = active && state !== 'crashed';
+  if (stats.kind === 'glider') {
+    // kein Motor: Fahrtwind, Vario und im Schlepp das Schleppflugzeug vor einem
+    const tug = launch.tugThrottle > 0 && launch.phase !== 'idle' ? THREE.MathUtils.clamp(1 - launch.tugDistance / 900, 0, 1) : 0;
+    sound.engine('prop', tug, 30, flying && tug > 0.05);
+    sound.airflow(vehicle.speed, flying);
+    sound.vario(flying && !vehicle.onGround ? vehicle.verticalSpeed : null);
+  } else {
+    const engineKind = stats.kind === 'heli' ? 'heli' : model.flame ? 'jet' : 'prop';
+    sound.engine(engineKind, vehicle.throttle, vehicle.speed, flying);
+    sound.airflow(0, false);
+    sound.vario(null);
+  }
+  touch.showExtra('release', stats.kind === 'glider' && launch.towing && state === 'flying');
+  touch.showExtra('drop', mode === 'missions' && mission?.id === fire.mission.id && state === 'flying');
 
   if (!paused) {
+    // Uhr läuft (1 Stunde pro Minute)
+    if (save.clockRuns && active) hour = (hour + (dt * timeScale) / 60) % 24;
+    skyTimer += dt;
+    if (skyTimer > 1) {
+      skyTimer = 0;
+      if (save.clockRuns) setConditions(false);
+    }
+    airmass.update(dt * timeScale, vehicle.position, sky.cloudColor);
     if (mode === 'coins') coins.update(dt * timeScale);
     traffic.update(dt * timeScale);
     explosion.update(dt * timeScale);
@@ -625,7 +824,43 @@ function frame() {
   }
   terrainRenderer.update(camera.position);
   scenery.update(camera.position);
-  sky.dome.position.copy(camera.position);
+  sky.update(dt * (paused ? 0 : timeScale), camera.position, tmp.copy(airmass.wind).add(wind.velocity));
+  nightLights.update(dt, sky.night);
+  airfield.setWind(airmass.wind);
+  const w = weatherInfo(save.weather);
+  const windSpeed = Math.hypot(airmass.wind.x, airmass.wind.z);
+  const from = (THREE.MathUtils.radToDeg(Math.atan2(-airmass.wind.x, airmass.wind.z)) + 360) % 360;
+  const DIRS = ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'];
+  hud.setWeatherLine(`🕐 ${formatClock(hour)} · ${w.title} · 🌬 ${Math.round(windSpeed)} m/s aus ${DIRS[Math.round(from / 45) % 8]}`);
+  if (panelHeight > 0) {
+    tmp.set(0, 0, -1).applyQuaternion(vehicle.quaternion);
+    const pitch = Math.asin(THREE.MathUtils.clamp(tmp.y, -1, 1));
+    tmp.set(1, 0, 0).applyQuaternion(vehicle.quaternion);
+    const bank = -Math.asin(THREE.MathUtils.clamp(tmp.y, -1, 1));
+    cockpit.update(
+      {
+        kind: stats.kind,
+        speed: vehicle.speed,
+        maxSpeed: stats.maxSpeed,
+        stallSpeed: stats.kind === 'heli' ? 0 : stats.stallSpeed,
+        altitude: vehicle.position.y,
+        agl: vehicle.position.y - terrain.surfaceAt(vehicle.position.x, vehicle.position.z),
+        verticalSpeed: stats.kind === 'glider' ? vehicle.verticalSpeed : climb,
+        heading: vehicle.headingDeg,
+        pitch,
+        bank,
+        slip: vehicle.slip ?? slipEstimate,
+        throttle: vehicle.throttle,
+        turnRate,
+        onGround: vehicle.onGround,
+        stalled: vehicle.stalled,
+        tank: fire.active && mode === 'missions' ? fire.tank : null,
+        clock: formatClock(hour),
+        night: sky.night,
+      },
+      dt,
+    );
+  }
   renderer.render(scene, camera);
   touch.showThrottle(vehicle.throttle);
   input.endFrame();
@@ -636,7 +871,22 @@ requestAnimationFrame(frame);
 
 // Zum Testen in der Browser-Konsole
 (window as unknown as Record<string, unknown>).game = {
-  camera, scene, terrain, scenery, coins, race, traffic, save, airfield, missions, volcano,
+  camera, scene, terrain, scenery, coins, race, traffic, save, airfield, missions, volcano, airmass, launch, fire, sky, cockpit,
+  /** Simulation vorspulen (zum Testen): Sekunden Spielzeit in 1/60-s-Schritten */
+  advance(seconds: number, keys: string[] = []) {
+    for (const k of keys) window.dispatchEvent(new KeyboardEvent('keydown', { code: k }));
+    for (let t = 0; t < seconds && (state === 'flying' || state === 'finished'); t += 1 / 60) {
+      simulate(1 / 60);
+      airmass.update(1 / 60, vehicle.position, sky.cloudColor);
+      traffic.update(1 / 60);
+    }
+    for (const k of keys) window.dispatchEvent(new KeyboardEvent('keyup', { code: k }));
+    paused = false;
+    snapCamera();
+    return state;
+  },
+  get hour() { return hour; },
+  set hour(h: number) { hour = h; setConditions(false); },
   get vehicle() { return vehicle; },
   get model() { return model; },
   get state() { return state; },

@@ -19,6 +19,14 @@ Spiele:
   Ziel = 10 Punkte, neue Bestzeit = 20 Punkte extra.
 - **Missionen:** Erste Landung, Paketdienst, Tiefflug im Tal, Gipfeltour sowie – nur mit Hubschrauber –
   Bergrettung und Gipfellandung. Beim ersten Mal gibt es die volle Belohnung (40–120 Punkte).
+- **Waldbrand löschen (Mission):** Südlich vom Chiemsee brennt der Wald. Mit dem Löschflugzeug Pelikan
+  auf dem See aufsetzen und mit Tempo übers Wasser gleiten, bis der Tank voll ist, dann tief über die
+  Brandherde fliegen und mit B abwerfen. Mit dem Hubschrauber geht es auch: tief über dem See schweben,
+  bis der Löschbehälter am Seil voll ist. Wer zu lange braucht, dem breitet sich das Feuer aus.
+- **Segelflug:** Mit dem Segelflugzeug Milan an der Winde (schnell, ca. 350 m) oder im Flugzeugschlepp
+  hinter der Piccolo (auf 650 m) starten. Danach oben bleiben mit Thermik unter den Quellwolken, an
+  sonnigen Südhängen und im Hangaufwind. Das Vario piept beim Steigen, ein Pfeil zeigt zur nächsten
+  Thermik, und das Spiel warnt, wenn der Flugplatz nicht mehr erreichbar ist.
 - **Freiflug:** Start auf dem Flugplatz bei Schleching, ohne Ziel und ohne Zeit.
 - **Vulkan Hochplatte:** Die Hochplatte bricht aus – Lava fließt ins Tal, Lavabomben fliegen, eine Aschesäule steigt auf. Je näher am Krater, desto schneller gibt es Punkte.
 
@@ -31,6 +39,8 @@ Im **Hangar** kauft man mit den Punkten neue Fluggeräte und Extras:
 | Libelle | kleiner Hubschrauber | 250 |
 | Blitz | Düsenjet | 600 |
 | Bergadler | Rettungshubschrauber | 900 |
+| Milan | Segelflugzeug | 200 |
+| Pelikan | Löschflugzeug, landet auf Seen | 450 |
 
 Extras: Münzmagnet (120), Goldlackierung (200), Turbo (350) – einzeln ein- und ausschaltbar.
 
@@ -38,18 +48,27 @@ Extras: Münzmagnet (120), Goldlackierung (200), Turbo (350) – einzeln ein- un
 sinkt das Flugzeug dann sanft –, Flügel waagerecht, nicht schneller als 5 m/s sinken. Hubschrauber
 landen fast überall, nur nicht zu schnell und nicht am Steilhang. Der Schatten unter dem Fluggerät hilft.
 
-In den **Einstellungen** gibt es außerdem Abendstimmung, böigen Wind und das Motorgeräusch.
+Vor dem Start wählt man **Wetter und Tageszeit**: sonnig, Quellwolken, bewölkt, Regen, Schnee oder
+Nebel (Nebelmeer im Tal); Morgen, Mittag, Nachmittag, Abend oder Nacht mit Sternen, Ortslichtern und
+Landebahnbefeuerung. Auf Wunsch läuft die Uhr mit. Das Wetter bestimmt Wind, Sicht und Thermik.
+
+Mit **C** gibt es eine **Cockpitansicht** mit Instrumenten: Fahrtmesser, Variometer, künstlicher
+Horizont, Höhenmesser, Kompass und Wendezeiger (beim Segelflugzeug mit Wollfaden auf der Haube).
+
+In den **Einstellungen** gibt es außerdem böigen Wind und das Motorgeräusch.
 Die besten 5 Münzflüge und Rennzeiten stehen unter **Rekorde**. Alles wird im Browser gespeichert.
 
 ## Steuerung
 
 | Tastatur | iPad | Flugzeug | Hubschrauber |
 |---|---|---|---|
-| W / S | Regler rechts | Gas | steigen/sinken (Mitte = schweben) |
+| W / S | Regler rechts | Gas (Segelflugzeug: Bremsklappen) | steigen/sinken (Mitte = schweben) |
 | ↑ / ↓ | Joystick hoch/runter | Nase runter/hoch | vorwärts/rückwärts |
 | ← / → | Joystick links/rechts | kippen (Kurve) | drehen |
 | A / D | – | Seitenruder, am Boden lenken | seitwärts |
-| C | 📷 | Kamera wechseln | |
+| C | 📷 | Kamera wechseln, auch Cockpit | |
+| R | ✂ | Seil ausklinken (Segelflug) | |
+| B | 💧 | Löschwasser abwerfen | Löschwasser abwerfen |
 | H | Hilfe | Flughilfe an/aus | |
 | P | ⏸ | Pause | |
 | T | 1× | Zeitraffer: 1× · 1,5× · 2× · 3× | |
