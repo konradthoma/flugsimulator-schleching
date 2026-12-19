@@ -12,6 +12,7 @@ export class TouchControls {
   private newThrottle: number | null = null;
   private pressed = new Set<string>();
   private throttleFill?: HTMLDivElement;
+  private actionBtn?: HTMLButtonElement;
 
   constructor() {
     TouchControls.preventZoom();
@@ -27,6 +28,7 @@ export class TouchControls {
     root.innerHTML = `
       <div class="stick"><div class="knob"></div></div>
       <div class="throttle-slider"><div class="fill"></div><div class="mid"></div><span>Gas</span></div>
+      <button class="action-btn" data-action="action" hidden>⬇</button>
       <div class="buttons">
         <button data-action="release" class="extra" hidden>✂</button>
         <button data-action="drop" class="extra" hidden>💧</button>
@@ -42,6 +44,7 @@ export class TouchControls {
     this.setupStick(root.querySelector('.stick')!, root.querySelector('.knob')!);
     this.setupThrottle(root.querySelector('.throttle-slider')!);
     this.throttleFill = root.querySelector('.fill')!;
+    this.actionBtn = root.querySelector<HTMLButtonElement>('.action-btn')!;
     root.querySelectorAll<HTMLButtonElement>('button').forEach((b) =>
       b.addEventListener('pointerdown', (e) => {
         e.preventDefault();
@@ -147,11 +150,20 @@ export class TouchControls {
   }
 
   /** Hubschrauber: Regler heißt "Rotor", die Mitte (schweben) ist markiert. */
-  setVehicleKind(kind: 'plane' | 'heli' | 'glider') {
+  setVehicleKind(kind: 'plane' | 'heli' | 'glider' | 'person') {
     const slider = document.querySelector('.throttle-slider');
     if (!slider) return;
     slider.classList.toggle('heli', kind === 'heli');
-    slider.querySelector('span')!.textContent = kind === 'heli' ? 'Rotor' : kind === 'glider' ? 'Klappen' : 'Gas';
+    slider.classList.toggle('person', kind === 'person');
+    slider.querySelector('span')!.textContent = kind === 'heli' ? 'Rotor' : kind === 'glider' ? 'Klappen' : kind === 'person' ? 'Tempo' : 'Gas';
+  }
+
+  /** Großer Aktionsknopf (springen, Schirm öffnen, einsteigen); null = ausblenden */
+  setAction(label: string | null) {
+    const b = this.actionBtn;
+    if (!b) return;
+    if (b.hidden !== (label === null)) b.hidden = label === null;
+    if (label !== null && b.textContent !== label) b.textContent = label;
   }
 
   /** Zusatzknöpfe nur zeigen, wenn sie gebraucht werden */
@@ -170,7 +182,7 @@ export class TouchControls {
     if (this.throttleFill) this.throttleFill.style.height = `${Math.round(value * 100)}%`;
   }
 
-  wasPressed(action: 'camera' | 'assist' | 'restart' | 'menu' | 'pause' | 'speed' | 'release' | 'drop'): boolean {
+  wasPressed(action: 'camera' | 'assist' | 'restart' | 'menu' | 'pause' | 'speed' | 'release' | 'drop' | 'action'): boolean {
     return this.pressed.has(action);
   }
 

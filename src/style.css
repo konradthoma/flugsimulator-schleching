@@ -170,3 +170,21 @@ body.cockpit #hud-warning { bottom: 36%; }
   #menu .chip { font-size: 13px; padding: 6px 9px; }
   #menu .launch .chip { width: min(100%, 300px); }
 }
+
+/* Operation Nachtfalke: Aufmerksamkeit der Wachen und Aktionsknopf */
+#stealth { display: inline-flex; align-items: center; gap: 8px; margin: 6px auto 2px; padding: 4px 10px; border-radius: 12px; background: rgba(10,20,30,.55); }
+#stealth[hidden] { display: none; }
+#stealth span { font-size: 20px; }
+#stealth b { display: block; width: 140px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.2); overflow: hidden; }
+#stealth i { display: block; height: 100%; width: 0; transition: width .15s, background .3s; }
+#stealth.alarm { animation: blink .5s steps(2) infinite; }
+.action-btn { position: absolute; right: calc(max(32px, env(safe-area-inset-right)) + 92px); bottom: max(40px, env(safe-area-inset-bottom)); width: 92px; height: 92px; border-radius: 50%; border: 3px solid rgba(255,255,255,.7); background: rgba(40,150,70,.7); color: #fff; font-size: 40px; font-weight: 800; box-shadow: 0 4px 14px rgba(0,0,0,.35); touch-action: none; }
+.action-btn[hidden] { display: none; }
+.action-btn:active { background: rgba(255,255,255,.45); }
+.throttle-slider.person::before, .throttle-slider.person::after { content: ''; position: absolute; left: 0; right: 0; height: 2px; background: rgba(255,255,255,.7); }
+.throttle-slider.person::before { top: 28%; }
+.throttle-slider.person::after { top: 66%; }
+@media (max-height: 500px) {
+  .action-btn { width: 76px; height: 76px; font-size: 32px; right: calc(max(32px, env(safe-area-inset-right)) + 80px); bottom: max(24px, env(safe-area-inset-bottom)); }
+  #stealth b { width: 100px; }
+}

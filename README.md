@@ -23,6 +23,12 @@ Spiele:
   auf dem See aufsetzen und mit Tempo übers Wasser gleiten, bis der Tank voll ist, dann tief über die
   Brandherde fliegen und mit B abwerfen. Mit dem Hubschrauber geht es auch: tief über dem See schweben,
   bis der Löschbehälter am Seil voll ist. Wer zu lange braucht, dem breitet sich das Feuer aus.
+- **Operation Nachtfalke (Mission):** Absprung aus einer Hercules über einer (erfundenen) feindlichen
+  Basis im Norden. Bei grünem Licht springen, den Schirm öffnen, vor dem Zaun landen und kurz vor dem
+  Boden abfangen. Dann zu Fuß durch das Loch im Zaun an Wachen, Wachtürmen und Scheinwerfern vorbei zur
+  MiG-29 schleichen, einsteigen, starten und in Unterwössen landen. Es gibt keine Waffen: Wachen sehen
+  und hören dich (geduckt schleichen ist leise und unauffällig, rennen laut, Flutlicht verrät dich), und
+  wer erwischt wird, ist gefangen. Nachts ist es leichter. Wer es schafft, bekommt die MiG-29 für den Hangar.
 - **Segelflug:** Mit dem Segelflugzeug Milan an der Winde (schnell, ca. 350 m) oder im Flugzeugschlepp
   hinter der Piccolo (auf 650 m) starten. Danach oben bleiben mit Thermik unter den Quellwolken, an
   sonnigen Südhängen und im Hangaufwind. Das Vario piept beim Steigen, ein Pfeil zeigt zur nächsten
@@ -41,6 +47,7 @@ Im **Hangar** kauft man mit den Punkten neue Fluggeräte und Extras:
 | Bergadler | Rettungshubschrauber | 900 |
 | Milan | Segelflugzeug | 200 |
 | Pelikan | Löschflugzeug, landet auf Seen | 450 |
+| MiG-29 | Kampfjet | Belohnung für „Operation Nachtfalke“ |
 
 Extras: Münzmagnet (120), Goldlackierung (200), Turbo (350) – einzeln ein- und ausschaltbar.
 
@@ -69,11 +76,16 @@ Die besten 5 Münzflüge und Rennzeiten stehen unter **Rekorde**. Alles wird im 
 | C | 📷 | Kamera wechseln, auch Cockpit | |
 | R | ✂ | Seil ausklinken (Segelflug) | |
 | B | 💧 | Löschwasser abwerfen | Löschwasser abwerfen |
+| E | grüner Knopf | Aktion: springen, Schirm öffnen, einsteigen (Operation Nachtfalke) | |
 | H | Hilfe | Flughilfe an/aus | |
 | P | ⏸ | Pause | |
 | T | 1× | Zeitraffer: 1× · 1,5× · 2× · 3× | |
 | Leertaste | ↻ | Neustart | |
 | M | ✈ | Menü und Hangar | |
+
+Zu Fuß (Operation Nachtfalke): ↑/↓ bzw. Joystick vor und zurück, ←/→ drehen, A/D seitwärts, W/S bzw. der
+Regler rechts wählt das Tempo (unten schleichen, Mitte gehen, oben rennen), Shift hält geduckt.
+Am Schirm: ←/→ lenken, ↓ bzw. Joystick nach unten bremst und fängt kurz vor dem Boden ab.
 
 Tipp fürs iPad: In Safari auf „Teilen → Zum Home-Bildschirm“ tippen, dann läuft das Spiel im Vollbild.
 
