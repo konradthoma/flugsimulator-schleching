@@ -3,6 +3,7 @@ import { Terrain } from '../world/terrain';
 import { EnemyBase, Tower } from '../world/enemybase';
 import { seededRandom } from '../util/noise';
 import { glowTexture } from '../world/nightlights';
+import { drapeMaterial } from '../world/mapfeatures';
 
 /** Was die Wachen vom Spieler wahrnehmen können */
 export interface PlayerSense {
@@ -60,6 +61,15 @@ const WALK = 1.4;
 const SEARCH = 2.4;
 const RUN = 5.6;
 const EYE = 1.7;
+/** Taschenlampe: Reichweite (m) und halber Öffnungswinkel (rad) – genau so groß wie der sichtbare Lichtkegel */
+export const TORCH_RANGE = 22;
+export const TORCH_ANGLE = 0.27;
+/** Radius des Scheinwerferkegels am Boden (m), passend zum Kegel in enemybase.ts */
+const BEAM_RADIUS = 6;
+/** So schnell schwenkt ein Scheinwerfer einem Verdacht hinterher (m/s) – wer rennt, entkommt */
+const BEAM_FOLLOW = 5;
+/** Ab diesem „Dunkel“-Wert sind Lampen und Scheinwerfer an */
+const LIGHTS_ON = 0.15;
 
 /** Wachen der feindlichen Basis: laufen Streife, sehen und hören, schlagen Alarm. */
 export class Guards {
@@ -72,6 +82,44 @@ export class Guards {
   private iconTex: Record<string, THREE.Texture> = {};
   private tmp = new THREE.Vector3();
   private eye = new THREE.Vector3();
+  private torchPoolMat = drapeMaterial(
+    new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }),
+    0.6,
+    0.002,
+  );
+  private poolGeo: THREE.BufferGeometry | null = null;
+
+  /** Fächer am Boden vor der Wache, innen hell und nach außen schwächer */
+  private torchPoolGeometry() {
+    if (this.poolGeo) return this.poolGeo;
+    const rings = 6;
+    const segs = 14;
+    const pos: number[] = [];
+    const col: number[] = [];
+    const idx: number[] = [];
+    const warm = new THREE.Color('#fff1c8');
+    for (let r = 0; r <= rings; r++) {
+      const d = 0.6 + (TORCH_RANGE - 0.6) * (r / rings);
+      const k = 0.36 * (1 - 0.5 * (r / rings)) * (r === rings ? 0.75 : 1);
+      for (let a = 0; a <= segs; a++) {
+        const ang = -TORCH_ANGLE + (2 * TORCH_ANGLE * a) / segs;
+        pos.push(Math.sin(ang) * d, 0, -Math.cos(ang) * d);
+        const edge = a === 0 || a === segs ? 0.8 : 1;
+        col.push(warm.r * k * edge, warm.g * k * edge, warm.b * k * edge);
+      }
+    }
+    for (let r = 0; r < rings; r++)
+      for (let a = 0; a < segs; a++) {
+        const i = r * (segs + 1) + a;
+        idx.push(i, i + segs + 1, i + 1, i + 1, i + segs + 1, i + segs + 2);
+      }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx);
+    this.poolGeo = g;
+    return g;
+  }
 
   constructor(
     private terrain: Terrain,
@@ -171,12 +219,19 @@ export class Guards {
       model.add(arm);
     }
     const torch = new THREE.Mesh(
-      new THREE.ConeGeometry(2.6, 14, 12, 1, true).rotateX(Math.PI / 2).translate(0, 0, -7),
-      new THREE.MeshBasicMaterial({ color: '#fff4cf', transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }),
+      new THREE.ConeGeometry(Math.tan(TORCH_ANGLE) * TORCH_RANGE * 0.7, TORCH_RANGE * 0.7, 14, 1, true)
+        .rotateX(Math.PI / 2)
+        .translate(0, 0, -TORCH_RANGE * 0.35),
+      new THREE.MeshBasicMaterial({ color: '#fff4cf', transparent: true, opacity: 0.06, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }),
     );
     torch.position.set(0.3, 1.3, -0.2);
-    torch.rotation.x = -0.18;
+    torch.rotation.x = -0.1;
     torch.visible = false;
+    // Lichtfleck am Boden: genau der Bereich, in dem die Wache dich sieht
+    const pool = new THREE.Mesh(this.torchPoolGeometry(), this.torchPoolMat);
+    pool.position.set(-0.3, 0.12 - 1.3, 0.2);
+    pool.rotation.x = 0.1;
+    torch.add(pool);
     // heller Punkt der Taschenlampe: so sieht man die Wachen nachts von Weitem
     const bulb = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: '#fff1c2', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
     bulb.scale.setScalar(1.6);
@@ -275,52 +330,70 @@ export class Guards {
     g.searchTime = 0;
   }
 
-  /** Sehen, Hören und Scheinwerfer. Gibt zurück, ob die Wache den Spieler gerade sieht. */
+  /**
+   * Sehen und Hören. Gesehen wird man nur im Licht: im Lichtkegel der Taschenlampe einer Streife
+   * oder im Kegel eines Suchscheinwerfers (und wer einer Wache direkt in die Arme läuft).
+   * Geräusche machen misstrauisch – die Wache dreht sich dann mit der Lampe zum Geräusch.
+   * Gibt zurück, ob die Wache den Spieler gerade sieht.
+   */
   private perceive(g: Guard, dt: number, p: PlayerSense, night: number): boolean {
     let gain = 0;
     let hear = 0;
     if (p.kind !== 'none') {
-      const eye = g.tower ? this.eye.copy(g.tower.lamp) : this.eye.copy(g.pos).setY(g.pos.y + EYE);
-      const dx = p.pos.x - eye.x;
-      const dz = p.pos.z - eye.z;
-      const d = Math.hypot(dx, dz, p.pos.y - eye.y);
-      if (p.kind === 'canopy') {
-        // Ein Schirm am Himmel fällt auf – am Tag weit, nachts nur in der Nähe
-        const R = THREE.MathUtils.lerp(240, 75, night);
-        if (d < R && this.base.lineClear(eye, p.pos)) gain = 0.6 * (1 - d / R);
+      const lights = night > LIGHTS_ON;
+      if (g.tower) {
+        if (lights && this.inBeam(g.tower, p.pos) && this.base.lineClear(g.tower.lamp, p.pos)) gain = 1.6 + 1.2 * p.vis;
       } else {
-        let R = THREE.MathUtils.lerp(70, 22, night) * (g.tower ? 1.35 : 1);
-        const lit = this.base.litAt(p.pos.x, p.pos.z) * night;
-        R = Math.max(R, 22 + 40 * lit);
-        // Blickwinkel
-        const fx = -Math.sin(g.heading);
-        const fz = -Math.cos(g.heading);
-        const h = Math.hypot(dx, dz) || 1;
-        const angle = Math.acos(THREE.MathUtils.clamp((fx * dx + fz * dz) / h, -1, 1));
-        if (night > 0.3 && !g.tower && angle < 0.3) R = Math.max(R, 34); // Taschenlampe
-        const af = angle < 1.05 ? 1 : angle < 1.65 ? 0.3 : 0;
-        if (d < R && af > 0 && this.base.lineClear(eye, p.pos)) {
-          gain = p.vis * (1.15 - d / R) * af * (this.alarm ? 1.6 : 1);
+        const eye = this.eye.copy(g.pos).setY(g.pos.y + EYE);
+        const dx = p.pos.x - g.pos.x;
+        const dz = p.pos.z - g.pos.z;
+        const d = Math.hypot(dx, dz);
+        const low = p.pos.y - g.pos.y < 4.5;
+        if (d < 1.6 && low) gain = 3; // angerempelt
+        else if (lights && low && this.inTorch(g, dx, dz, d) && this.base.lineClear(eye, p.pos)) {
+          gain = (0.7 + 1.3 * p.vis) * (1.1 - (0.5 * d) / TORCH_RANGE);
         }
-        // Scheinwerfer der Türme
-        if (g.tower && night > 0.3) {
-          const t = g.tower.target;
-          if (Math.hypot(t.x - p.pos.x, t.z - p.pos.z) < 7.5 && this.base.lineClear(g.tower.lamp, p.pos)) gain += 3;
-        }
+        if (gain > 0 && this.alarm) gain *= 1.4;
       }
-      if (d < p.noise) hear = 0.9 * (1 - d / p.noise);
+      const d3 = (g.tower ? g.tower.lamp : g.pos).distanceTo(p.pos);
+      if (d3 < p.noise) hear = 0.9 * (1 - d3 / p.noise);
     }
     if (gain > 0) {
       g.sus = Math.min(1, g.sus + gain * dt);
       g.last.copy(p.pos);
     } else if (hear > 0) {
-      // Geräusche machen misstrauisch, aber erst Sehen bestätigt
+      // Geräusche machen misstrauisch, aber erst Licht bestätigt
       if (g.sus < 0.8) g.sus = Math.min(0.8, g.sus + hear * dt);
       g.last.copy(p.pos);
     } else {
       g.sus = Math.max(0, g.sus - (g.state === 'chase' ? 0.02 : 0.1) * dt);
     }
     return gain > 0;
+  }
+
+  /** Steht der Punkt im Lichtfächer der Taschenlampe? */
+  private inTorch(g: Guard, dx: number, dz: number, d: number) {
+    if (d > TORCH_RANGE || d < 0.3) return false;
+    const fx = -Math.sin(g.heading);
+    const fz = -Math.cos(g.heading);
+    const cos = (fx * dx + fz * dz) / d;
+    return cos > Math.cos(TORCH_ANGLE + 0.04);
+  }
+
+  /** Steht der Punkt im Kegel des Suchscheinwerfers (Spitze an der Lampe, 6 m Radius am Boden)? */
+  private inBeam(t: Tower, p: THREE.Vector3) {
+    const ax = this.tmp.copy(t.target).sub(t.lamp);
+    const len = ax.length();
+    if (len < 1) return false;
+    ax.divideScalar(len);
+    const rx = p.x - t.lamp.x;
+    const ry = p.y - t.lamp.y;
+    const rz = p.z - t.lamp.z;
+    const along = rx * ax.x + ry * ax.y + rz * ax.z;
+    const f = along / len;
+    if (f < 0.08 || f > 1.12) return false;
+    const perp = Math.sqrt(Math.max(0, rx * rx + ry * ry + rz * rz - along * along));
+    return perp < BEAM_RADIUS * Math.min(f, 1) + 0.4;
   }
 
   private act(g: Guard, dt: number, p: PlayerSense, seen: boolean) {
@@ -454,17 +527,26 @@ export class Guards {
       if (kind) (g.icon.material as THREE.SpriteMaterial).map = this.iconTex[kind];
     }
     if (g.icon.visible) g.icon.material.opacity = kind === 'x' ? 1 : 0.45 + g.sus * 0.55;
-    g.torch.visible = night > 0.3 && !g.tower;
+    g.torch.visible = night > LIGHTS_ON && !g.tower;
   }
 
   /** Scheinwerfer: suchen das Gelände ab, bei Alarm folgen sie dem Spieler */
   private updateBeams(dt: number, p: PlayerSense, night: number) {
-    if (night < 0.15) return;
+    if (night < LIGHTS_ON) return;
     for (const g of this.list) {
       const tw = g.tower;
       if (!tw) continue;
       if ((g.state === 'chase' || g.sus > 0.6) && p.kind !== 'none') {
-        tw.target.lerp(this.tmp.copy(p.pos), Math.min(1, dt * 1.5));
+        // dahin schwenken, wo der Spieler zuletzt gesehen oder gehört wurde – aber nur so schnell,
+        // dass man rennend aus dem Kegel kommt
+        const dx = g.last.x - tw.target.x;
+        const dz = g.last.z - tw.target.z;
+        const d = Math.hypot(dx, dz);
+        const step = Math.min(d, BEAM_FOLLOW * dt);
+        if (d > 0.01) {
+          tw.target.x += (dx / d) * step;
+          tw.target.z += (dz / d) * step;
+        }
       } else {
         const a = tw.phase + this.t * 0.22;
         const r = 50 + 28 * Math.sin(this.t * 0.31 + tw.phase);

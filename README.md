@@ -26,9 +26,11 @@ Spiele:
 - **Operation Nachtfalke (Mission):** Absprung aus einer Hercules über einer (erfundenen) feindlichen
   Basis im Norden. Bei grünem Licht springen, den Schirm öffnen, vor dem Zaun landen und kurz vor dem
   Boden abfangen. Dann zu Fuß durch das Loch im Zaun an Wachen, Wachtürmen und Scheinwerfern vorbei zur
-  MiG-29 schleichen, einsteigen, starten und in Unterwössen landen. Es gibt keine Waffen: Wachen sehen
-  und hören dich (geduckt schleichen ist leise und unauffällig, rennen laut, Flutlicht verrät dich), und
-  wer erwischt wird, ist gefangen. Nachts ist es leichter. Wer es schafft, bekommt die MiG-29 für den Hangar.
+  MiG-29 schleichen, einsteigen, starten und in Unterwössen landen. Die Mission spielt immer in der
+  Abenddämmerung. Es gibt keine Waffen: Die Wachen sehen dich nur im Lichtkegel ihrer Taschenlampen
+  (Streifen) und Suchscheinwerfer (Türme) – die Kegel sieht man am Boden. Hören können sie dich aber:
+  Wer geht oder rennt, macht sie misstrauisch, dann drehen sie sich mit der Lampe zum Geräusch. Wer
+  erwischt wird, ist gefangen. Wer es schafft, bekommt die MiG-29 für den Hangar.
 - **Segelflug:** Mit dem Segelflugzeug Milan an der Winde (schnell, ca. 350 m) oder im Flugzeugschlepp
   hinter der Piccolo (auf 650 m) starten. Danach oben bleiben mit Thermik unter den Quellwolken, an
   sonnigen Südhängen und im Hangaufwind. Das Vario piept beim Steigen, ein Pfeil zeigt zur nächsten

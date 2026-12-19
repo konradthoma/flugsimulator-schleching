@@ -16,7 +16,7 @@ import { HeliPhysics } from './physics/heliPhysics';
 import { GliderPhysics } from './physics/gliderPhysics';
 import { Launch, LaunchEvent } from './game/launch';
 import { FireMission } from './game/firefight';
-import { Infiltration } from './game/infiltration';
+import { Infiltration, MISSION_HOUR } from './game/infiltration';
 import { PersonPhysics } from './physics/personPhysics';
 import { animatePerson, PERSON } from './vehicles/person';
 import { Cockpit } from './ui/cockpit';
@@ -276,7 +276,7 @@ function startFlight() {
   race.group.visible = mode === 'race';
   const volcanoChanged = setVolcano(mode === 'volcano');
   const airSpeed = stats.kind === 'plane' ? stats.stallSpeed * 1.8 : stats.kind === 'glider' ? 26 : 15;
-  hour = save.hour;
+  hour = isInfil() ? MISSION_HOUR : save.hour;
   const onGroundAt = (p: THREE.Vector3, heading: number) =>
     vehicle.reset(new THREE.Vector3(p.x, terrain.heightAt(p.x, p.z), p.z), heading, 0, true);
 
@@ -921,11 +921,11 @@ function frame() {
 
   if (!paused) {
     // Uhr läuft (1 Stunde pro Minute)
-    if (save.clockRuns && active) hour = (hour + (dt * timeScale) / 60) % 24;
+    if (save.clockRuns && active && !isInfil()) hour = (hour + (dt * timeScale) / 60) % 24;
     skyTimer += dt;
     if (skyTimer > 1) {
       skyTimer = 0;
-      if (save.clockRuns) setConditions(false);
+      if (save.clockRuns && !isInfil()) setConditions(false);
     }
     airmass.update(dt * timeScale, vehicle.position, sky.cloudColor);
     if (mode === 'coins') coins.update(dt * timeScale);

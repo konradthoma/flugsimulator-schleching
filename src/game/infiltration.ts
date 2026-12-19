@@ -30,6 +30,9 @@ const SPOOL_TIME = 7;
  * vorbeischleichen, die MiG-29 stehlen und damit nach Hause fliegen. Keine Waffen –
  * wer erwischt wird, ist gefangen.
  */
+/** Uhrzeit der Mission: Abenddämmerung – dunkel genug zum Schleichen, hell genug zum Sehen */
+export const MISSION_HOUR = 22;
+
 export class Infiltration {
   readonly group = new THREE.Group();
   readonly base: EnemyBase;
@@ -74,7 +77,7 @@ export class Infiltration {
       id: 'nachtfalke',
       name: '🪂 Operation Nachtfalke',
       description:
-        'Spring aus der Hercules ab, lande mit dem Fallschirm bei der feindlichen Basis, schleich dich an den Wachen vorbei, stiehl die MiG-29 und flieg sie nach Hause. Keine Waffen – wer erwischt wird, ist gefangen. Am besten nachts!',
+        'Spring aus der Hercules ab, lande mit dem Fallschirm bei der feindlichen Basis, schleich dich an den Wachen vorbei, stiehl die MiG-29 und flieg sie nach Hause. Es ist Abenddämmerung: Die Wachen sehen dich nur im Licht ihrer Taschenlampen und Suchscheinwerfer. Keine Waffen – wer erwischt wird, ist gefangen.',
       reward: 250,
       anyVehicle: true,
       start: { position: this.hercPos.clone(), heading: this.hercHeading, onGround: false },
@@ -172,7 +175,7 @@ export class Infiltration {
           const inside = this.base.inside(person.position.x, person.position.z);
           event = {
             type: 'info',
-            text: inside ? 'Mitten in der Basis gelandet – schnell ins Dunkle!' : 'Gelandet! Jetzt leise zur MiG-29.',
+            text: inside ? 'Mitten in der Basis gelandet – schnell weg aus dem Licht!' : 'Gelandet! Meide die Lichtkegel und schleich zur MiG-29.',
           };
         }
         break;

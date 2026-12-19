@@ -228,6 +228,7 @@ export class PlaneMenu {
     const provided = s.mode === 'missions' && this.mission.anyVehicle;
     if (provided) {
       html += `<p class="hint">🪂 Für diese Mission brauchst du kein eigenes Fluggerät: Du springst aus einer Hercules ab und fliegst mit der erbeuteten MiG-29 zurück.<br />
+        🌆 Die Mission spielt immer in der Abenddämmerung (Uhrzeit unten gilt hier nicht). Die Wachen sehen dich nur in ihren Lichtkegeln, hören dich aber, wenn du nicht schleichst.<br />
         ${document.body.classList.contains('touch') ? 'Steuerung: Joystick zum Laufen und Lenken, Regler rechts = Tempo (unten schleichen, oben rennen), grüner Knopf = Aktion.' : 'Steuerung: Pfeiltasten laufen und lenken, W/S Tempo, Shift schleichen, E Aktion (springen, Schirm öffnen, einsteigen).'}</p>`;
     } else {
       html += `<h2>Dein Fluggerät</h2><div class="cards">${this.ownedVehicles()
