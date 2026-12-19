@@ -28,6 +28,14 @@ const KEYS_GLIDER = `
   <kbd>R</kbd> Seil ausklinken<br />
   <kbd>I</kbd> Höhenruder umkehren: <span class="opt-invert">aus</span><br />`;
 
+const KEYS_PERSON = `
+  <kbd>E</kbd> Aktion: springen, Schirm öffnen, einsteigen<br />
+  <kbd>↑</kbd>/<kbd>↓</kbd> vor/zurück (Schirm: ↓ bremsen und abfangen)<br />
+  <kbd>←</kbd>/<kbd>→</kbd> drehen bzw. Kurve<br />
+  <kbd>A</kbd>/<kbd>D</kbd> seitwärts gehen<br />
+  <kbd>W</kbd>/<kbd>S</kbd> Tempo: schleichen · gehen · rennen<br />
+  <kbd>Shift</kbd> halten: geduckt schleichen<br />`;
+
 const KEYS_HELI = `
   <kbd>W</kbd>/<kbd>S</kbd> steigen/sinken<br />
   <kbd>↑</kbd>/<kbd>↓</kbd> vorwärts/rückwärts<br />
@@ -72,10 +80,11 @@ export class Hud {
   }
 
   /** Steuerungshilfe und Beschriftungen passend zum Fluggerät. */
-  setVehicleKind(kind: 'plane' | 'heli' | 'glider', waterBomber = false) {
-    this.throttleLabel.textContent = kind === 'heli' ? 'Rotor' : kind === 'glider' ? 'Klappen' : 'Gas';
+  setVehicleKind(kind: 'plane' | 'heli' | 'glider' | 'person', waterBomber = false, mission = false) {
+    this.throttleLabel.textContent = kind === 'heli' ? 'Rotor' : kind === 'glider' ? 'Klappen' : kind === 'person' ? 'Tempo' : 'Gas';
     this.controls.innerHTML = `<b>Steuerung</b> <small>(K zum Ein-/Ausblenden)</small><br />
-      ${kind === 'heli' ? KEYS_HELI : kind === 'glider' ? KEYS_GLIDER : KEYS_PLANE}
+      ${kind === 'heli' ? KEYS_HELI : kind === 'glider' ? KEYS_GLIDER : kind === 'person' ? KEYS_PERSON : KEYS_PLANE}
+      ${mission && kind === 'plane' ? '<kbd>E</kbd> Aktion<br />' : ''}
       ${waterBomber ? '<kbd>B</kbd> Löschwasser abwerfen<br />' : ''}
       <kbd>C</kbd> Kamera wechseln (Cockpit mit Instrumenten)<br />
       <kbd>H</kbd> Flughilfe: <span class="opt-assist">an</span><br />
@@ -124,6 +133,18 @@ export class Hud {
     this.popupEl.classList.add('show');
     window.clearTimeout(this.popupTimer);
     this.popupTimer = window.setTimeout(() => this.popupEl.classList.remove('show'), text.length > 6 ? 1200 : 350);
+  }
+
+  /** Anzeige, wie sehr die Wachen gerade aufmerksam sind (null = ausblenden) */
+  setStealth(level: number | null, alarm: boolean) {
+    const el = $('stealth');
+    el.hidden = level === null;
+    if (level === null) return;
+    el.classList.toggle('alarm', alarm);
+    const bar = el.querySelector<HTMLElement>('i')!;
+    bar.style.width = `${Math.round((alarm ? 1 : level) * 100)}%`;
+    bar.style.background = alarm || level > 0.6 ? '#ff4b3a' : level > 0.25 ? '#ffd23a' : '#7ad36b';
+    el.querySelector('span')!.textContent = alarm ? '🚨' : level > 0.6 ? '👁' : level > 0.25 ? '👀' : '🤫';
   }
 
   /** Uhrzeit, Wetter und Wind */

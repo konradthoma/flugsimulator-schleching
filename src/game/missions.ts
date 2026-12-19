@@ -28,6 +28,8 @@ export interface Mission {
   heliOnly?: boolean;
   /** Nur mit Löschflugzeug oder Hubschrauber */
   waterBomber?: boolean;
+  /** Fluggerät wird von der Mission gestellt (Auswahl egal) */
+  anyVehicle?: boolean;
   start: { position: THREE.Vector3; heading: number; onGround: boolean };
   steps: MissionStep[];
   /** Ganze Mission unter dieser Höhe über Grund fliegen */

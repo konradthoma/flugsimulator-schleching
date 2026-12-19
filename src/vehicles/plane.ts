@@ -14,6 +14,10 @@ export interface PlaneStats extends VehicleBase {
   yawRate: number;
   /** Amphibium: kann auf Seen landen und dabei Löschwasser aufnehmen */
   amphibian?: boolean;
+  /** Nicht zu kaufen: wird durch diese Mission freigeschaltet */
+  unlockMission?: string;
+  /** Augenhöhe im Cockpit (Modellkoordinaten) */
+  cockpit?: [number, number, number];
   /** Baut das 3D-Modell */
   build: () => VehicleModel;
 }
@@ -92,6 +96,25 @@ export const PLANES: PlaneStats[] = [
     amphibian: true,
     build: buildPelikan,
   },
+  {
+    id: 'mig29',
+    kind: 'plane',
+    price: 1000,
+    agility: 0.95,
+    size: 17,
+    name: 'MiG-29',
+    description: 'Zweistrahliger Kampfjet – erbeutet bei der Operation Nachtfalke. Sehr schnell und wendig.',
+    thrust: 24,
+    maxSpeed: 230, // ca. 830 km/h
+    stallSpeed: 50,
+    pitchRate: 1.35,
+    rollRate: 2.7,
+    yawRate: 0.35,
+    cameraDistance: 34,
+    unlockMission: 'nachtfalke',
+    cockpit: [0, 1.25, -5.3],
+    build: buildMig29,
+  },
 ];
 
 export function getPlane(id: string): PlaneStats {
@@ -100,7 +123,7 @@ export function getPlane(id: string): PlaneStats {
 
 // ---------- Modelle (Nase zeigt in Richtung -z) ----------
 
-function buildPropeller(z: number, dark: THREE.Material, grey: THREE.Material) {
+export function buildPropeller(z: number, dark: THREE.Material, grey: THREE.Material) {
   const propeller = new THREE.Group();
   propeller.position.set(0, 0, z);
   propeller.add(new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.4, 0.08), dark));
@@ -238,4 +261,103 @@ function buildPelikan(): VehicleModel {
     propellers.push(p);
   }
   return { model, propellers };
+}
+
+/** Zweistrahliger Kampfjet mit zwei schräg gestellten Seitenleitwerken (Nase bei z = -9). */
+export function buildMig29(): VehicleModel {
+  const light = mat('#8f9aa3', 0.45, 0.25);
+  const blue = mat('#6c7f8f', 0.45, 0.25);
+  const dark = mat('#3b4249', 0.4, 0.3);
+  const glass = mat('#203040', 0.15);
+  const radome = mat('#c8ccc4', 0.5);
+  const model = new THREE.Group();
+  const add = adder(model);
+
+  // Rumpf: schlanke Nase, breiter Mittelteil mit Triebwerksschächten darunter
+  add(new THREE.CylinderGeometry(0.55, 0.85, 5.2, 10).rotateX(-Math.PI / 2), light, 0, 0.35, -4.6);
+  add(new THREE.ConeGeometry(0.55, 2.4, 10).rotateX(-Math.PI / 2), radome, 0, 0.35, -8.4);
+  add(new THREE.BoxGeometry(2.6, 0.7, 8.5), light, 0, 0.2, 1.6);
+  add(new THREE.SphereGeometry(0.5, 10, 6).scale(1, 0.85, 2.6), glass, 0, 1.0, -4.9); // Kanzel
+  add(new THREE.BoxGeometry(0.8, 0.45, 3.2), blue, 0, 0.75, -2.6); // Rücken hinter der Kanzel
+  // Triebwerke unter dem Rumpf
+  for (const side of [-1, 1]) {
+    add(new THREE.BoxGeometry(1.0, 0.95, 3.2), dark, side * 0.95, -0.45, -1.6); // Lufteinlass
+    add(new THREE.CylinderGeometry(0.6, 0.62, 7.2, 10).rotateX(Math.PI / 2), blue, side * 0.95, -0.35, 2.2);
+    add(new THREE.CylinderGeometry(0.5, 0.58, 0.9, 10).rotateX(Math.PI / 2), dark, side * 0.95, -0.35, 6.2);
+  }
+  // Flügel mit Vorderkanten-Wurzel (LERX)
+  const wingShape = new THREE.Shape([
+    new THREE.Vector2(0, -6.2),
+    new THREE.Vector2(1.4, -1.5),
+    new THREE.Vector2(5.7, 2.6),
+    new THREE.Vector2(5.7, 3.6),
+    new THREE.Vector2(0, 4.2),
+  ]);
+  const wingGeo = new THREE.ExtrudeGeometry(wingShape, { depth: 0.14, bevelEnabled: false }).rotateX(Math.PI / 2);
+  add(wingGeo, light, 0.4, 0.15, 0);
+  add(wingGeo.clone().scale(-1, 1, 1), light, -0.4, 0.15, 0);
+  // Höhenleitwerk
+  const tailShape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(2.8, 1.6), new THREE.Vector2(2.8, 2.4), new THREE.Vector2(0, 2.6)]);
+  const tailGeo = new THREE.ExtrudeGeometry(tailShape, { depth: 0.1, bevelEnabled: false }).rotateX(Math.PI / 2);
+  add(tailGeo, blue, 1.3, -0.2, 4.6);
+  add(tailGeo.clone().scale(-1, 1, 1), blue, -1.3, -0.2, 4.6);
+  // zwei Seitenleitwerke, leicht nach außen geneigt
+  const finShape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(3.2, 0), new THREE.Vector2(3.4, 2.9), new THREE.Vector2(2.2, 2.9)]);
+  const finGeo = new THREE.ExtrudeGeometry(finShape, { depth: 0.1, bevelEnabled: false }).rotateY(-Math.PI / 2);
+  for (const side of [-1, 1]) {
+    const fin = add(finGeo, blue, side * 1.15, 0.5, 2.6);
+    fin.rotation.z = -side * 0.14;
+  }
+  // Fahrwerk
+  for (const [x, z] of [[0, -6], [-1.4, 1.2], [1.4, 1.2]]) {
+    add(new THREE.CylinderGeometry(0.06, 0.06, 1.0, 6), dark, x, -0.95, z);
+    add(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 10).rotateZ(Math.PI / 2), dark, x, -1.4, z);
+  }
+  const flameMat = new THREE.MeshBasicMaterial({ color: '#ffb347', transparent: true, opacity: 0.85 });
+  const flames = [-1, 1].map((side) => add(new THREE.ConeGeometry(0.45, 2.6, 10).rotateX(Math.PI / 2).translate(0, 0, 1.3), flameMat, side * 0.95, -0.35, 6.6));
+  return { model, flames };
+}
+
+/**
+ * Viermotoriges Transportflugzeug (Hercules) mit offener Heckrampe und Absprung-Licht.
+ * Nase bei z = -15, Rampe hinten unten bei z ≈ +12.
+ */
+export function buildHercules(): VehicleModel {
+  const body = mat('#6d7568', 0.7);
+  const dark = mat('#2b2f2c', 0.8);
+  const grey = mat('#4a4f4b', 0.6);
+  const glass = mat('#1c2630', 0.2);
+  const model = new THREE.Group();
+  const add = adder(model);
+  add(new THREE.BoxGeometry(4.2, 4.2, 20), body, 0, 0, -2); // Rumpf
+  add(new THREE.CylinderGeometry(1.6, 2.1, 4.5, 10).rotateX(-Math.PI / 2), body, 0, -0.2, -14.2); // Nase
+  add(new THREE.SphereGeometry(1.6, 10, 6).scale(1, 0.8, 1), body, 0, -0.2, -16.3);
+  add(new THREE.BoxGeometry(2.8, 0.7, 1.2), glass, 0, 1.1, -14.6); // Cockpitfenster
+  // Heck läuft nach oben aus, unten ist die Rampe offen
+  add(new THREE.BoxGeometry(4.0, 2.0, 8), body, 0, 1.1, 11.4);
+  add(new THREE.BoxGeometry(3.6, 3.3, 0.3), dark, 0, -0.4, 7.9); // dunkles Inneres hinter der Öffnung
+  const ramp = add(new THREE.BoxGeometry(3.4, 0.2, 5), grey, 0, -2.25, 10.2);
+  ramp.rotation.x = 0.08;
+  // Schulterdecker mit vier Propellerturbinen
+  add(new THREE.BoxGeometry(40, 0.6, 4.2), body, 0, 2.35, -4);
+  const propellers: THREE.Object3D[] = [];
+  for (const x of [-11, -5.5, 5.5, 11]) {
+    add(new THREE.CylinderGeometry(0.75, 0.85, 5.2, 10).rotateX(Math.PI / 2), body, x, 1.7, -5.6);
+    const p = buildPropeller(-8.4, dark, grey);
+    p.position.x = x;
+    p.position.y = 1.7;
+    p.scale.setScalar(1.75);
+    model.add(p);
+    propellers.push(p);
+  }
+  // Leitwerk
+  add(new THREE.BoxGeometry(16, 0.35, 3.4), body, 0, 2.3, 14.2);
+  add(new THREE.BoxGeometry(0.4, 7.5, 5).translate(0, 3.75, 0), body, 0, 1.6, 13.6);
+  // Fahrwerksgondeln
+  for (const side of [-1, 1]) add(new THREE.BoxGeometry(1.0, 1.6, 6), grey, side * 2.4, -1.6, -2);
+  // Absprunglicht an der Rampenöffnung: rot = warten, grün = springen
+  const lamp = add(new THREE.SphereGeometry(0.45, 10, 8), new THREE.MeshBasicMaterial({ color: '#ff2a1f' }), 1.4, 1.2, 8.6);
+  const glow = new THREE.Mesh(new THREE.SphereGeometry(1.2, 10, 8), new THREE.MeshBasicMaterial({ color: '#ff2a1f', transparent: true, opacity: 0.35, depthWrite: false }));
+  lamp.add(glow);
+  return { model, propellers, parts: { lamp, glow, ramp } };
 }

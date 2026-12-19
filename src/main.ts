@@ -16,6 +16,9 @@ import { HeliPhysics } from './physics/heliPhysics';
 import { GliderPhysics } from './physics/gliderPhysics';
 import { Launch, LaunchEvent } from './game/launch';
 import { FireMission } from './game/firefight';
+import { Infiltration } from './game/infiltration';
+import { PersonPhysics } from './physics/personPhysics';
+import { animatePerson, PERSON } from './vehicles/person';
 import { Cockpit } from './ui/cockpit';
 import { CoinField } from './game/coins';
 import { Race } from './game/race';
@@ -67,7 +70,9 @@ const airfield = new Airfield(terrain);
 scene.add(airfield.group);
 const missions = new Missions(terrain, airfield);
 scene.add(missions.group, missions.decor);
-const keepFree = (x: number, z: number) => airfield.blocks(x, z) || missions.blocks(x, z);
+const infil = new Infiltration(terrain, airfield);
+scene.add(infil.group);
+const keepFree = (x: number, z: number) => airfield.blocks(x, z) || missions.blocks(x, z) || infil.base.blocks(x, z);
 scene.add(createMajorFeatures(terrain, keepFree));
 // Auf Handy und Tablet: Häuser und Bäume nicht ganz so weit zeigen
 const lowDetail = window.matchMedia('(pointer: coarse)').matches;
@@ -105,6 +110,7 @@ scene.add(launch.group);
 const fire = new FireMission(terrain);
 scene.add(fire.group);
 missions.list.push(fire.mission);
+missions.list.push(infil.mission);
 
 // ---------- Orte ----------
 // Echte Orte, Inseln und Gipfel aus OpenStreetMap; angezeigt wird der nächstgelegene
@@ -147,6 +153,8 @@ let hour = save.hour;
 let skyTimer = 0;
 /** Abwurfknopf gedrückt (wird in der Simulation verbraucht) */
 let dropRequest = false;
+/** Aktionstaste gedrückt (springen, Schirm öffnen, einsteigen) */
+let actionRequest = false;
 /** Tatsächliche Geschwindigkeit (mit Wind) und Steigen */
 const velocity = new THREE.Vector3();
 let climb = 0;
@@ -185,19 +193,26 @@ let vehicle: VehiclePhysics = createPhysics(stats);
 let model: VehicleModel = stats.build();
 scene.add(model.model);
 
-/** Fluggerät wechseln (mit Extras aus dem Hangar). */
-function setVehicle(base: VehicleStats) {
+/** Fluggerät wechseln (mit Extras aus dem Hangar, außer bei gestellten Fluggeräten). */
+function setVehicle(base: VehicleStats, extras = true) {
   scene.remove(model.model);
-  stats = save.upgrades.turbo ? withTurbo(base) : base;
+  stats = extras && save.upgrades.turbo ? withTurbo(base) : base;
   vehicle = createPhysics(stats);
   if (vehicle instanceof HeliPhysics) vehicle.autoCenter = !touch.enabled;
   model = base.build();
-  if (save.upgrades.gold) paintGold(model.model);
+  if (extras && save.upgrades.gold) paintGold(model.model);
   scene.add(model.model);
-  hud.setVehicleKind(stats.kind, canFightFire());
+  hud.setVehicleKind(stats.kind, canFightFire(), isInfil());
   touch.setVehicleKind(stats.kind);
-  cockpit.setKind(stats.kind);
-  nightLights.attach(model.model, stats.size);
+  if (stats.kind !== 'person') {
+    cockpit.setKind(stats.kind);
+    nightLights.attach(model.model, stats.size);
+  }
+}
+
+/** Läuft gerade die Mission „Operation Nachtfalke“? */
+function isInfil() {
+  return mode === 'missions' && mission?.id === infil.mission.id;
 }
 
 /** Kann dieses Fluggerät Löschwasser tragen? */
@@ -254,6 +269,9 @@ function setVolcano(on: boolean): boolean {
 
 function startFlight() {
   launch.stop();
+  // Operation Nachtfalke: man beginnt immer als Springer in der Hercules
+  if (isInfil()) setVehicle(PERSON, false);
+  else if (stats.kind === 'person' || (stats.kind === 'plane' && stats.unlockMission && !save.owned.includes(stats.id))) setVehicle(getVehicle(save.plane));
   coins.group.visible = mode === 'coins';
   race.group.visible = mode === 'race';
   const volcanoChanged = setVolcano(mode === 'volcano');
@@ -270,8 +288,13 @@ function startFlight() {
   };
   if (mission?.id === fire.mission.id && mode === 'missions') fire.begin(stats.kind === 'heli');
   else fire.stop();
+  if (!isInfil()) infil.stop();
 
-  if (mode === 'missions' && mission) {
+  if (isInfil()) {
+    missions.stop();
+    setConditions(true);
+    infil.begin(vehicle as PersonPhysics);
+  } else if (mode === 'missions' && mission) {
     missions.begin(mission);
     const st = mission.start;
     if (st.onGround && stats.kind === 'glider') gliderStart();
@@ -303,6 +326,7 @@ function startFlight() {
   if (!launch.towing) setConditions(true);
   flightScore = 0;
   dropRequest = false;
+  actionRequest = false;
   wingRest = 0;
   lastHeading = vehicle.headingDeg;
   state = 'flying';
@@ -310,7 +334,7 @@ function startFlight() {
   outsideTime = 0;
   wasOnGround = vehicle.onGround;
   model.model.visible = cameraMode === 'chase';
-  hintShown = vehicle.onGround && !launch.towing;
+  hintShown = vehicle.onGround && !launch.towing && !isInfil();
   hud.setMessage(hintShown ? startHint() : '');
   hud.setWarning(null);
   syncModel(0);
@@ -321,6 +345,7 @@ function startFlight() {
 function startHint() {
   if (stats.kind === 'glider') return 'Leertaste: neuer Start an der Winde oder im Schlepp';
   if (stats.kind === 'heli') return touch.enabled ? 'Schieb den Rotor-Regler über die Mitte zum Abheben' : 'Halte W zum Abheben';
+  if (stats.kind === 'person') return '';
   return touch.enabled ? 'Gas ganz hoch, dann ab ca. ' + Math.round(stats.stallSpeed * 3.6) + ' km/h Knüppel zu dir ziehen' : `W = Gas geben, ab ca. ${Math.round(stats.stallSpeed * 3.6)} km/h mit ↓ abheben`;
 }
 
@@ -329,10 +354,15 @@ const againText = () => (touch.enabled ? 'Tippe auf ↻ für einen neuen Flug ·
 function crash(reason: string) {
   const wasFinished = state === 'finished';
   state = 'crashed';
-  model.model.visible = false;
-  explosion.trigger(vehicle.position);
   hud.setWarning(null);
-  sound.crash();
+  if (stats.kind === 'person') {
+    // ein Springer explodiert nicht
+    sound.fail();
+  } else {
+    model.model.visible = false;
+    explosion.trigger(vehicle.position);
+    sound.crash();
+  }
   if (mode === 'race' || mode === 'missions') {
     hud.setMessage(`💥 ${reason}\n${wasFinished ? '' : mode === 'race' ? 'Rennen nicht geschafft' : 'Mission nicht geschafft'}\n${againText()}`);
     return;
@@ -366,8 +396,9 @@ const tmp = new THREE.Vector3();
 
 function chaseTarget(out: THREE.Vector3) {
   vehicle.getCameraForward(fwd);
-  out.copy(vehicle.position).addScaledVector(fwd, -stats.cameraDistance);
-  out.y += stats.cameraDistance * 0.3;
+  const dist = vehicle.cameraDistance ?? stats.cameraDistance;
+  out.copy(vehicle.position).addScaledVector(fwd, -dist);
+  out.y += dist * 0.3;
   return out;
 }
 
@@ -380,15 +411,17 @@ function snapCamera() {
 }
 
 function updateCamera(dt: number) {
-  const cockpitOn = cameraMode === 'cockpit' && state !== 'crashed' && state !== 'menu';
+  const cockpitOn = cameraMode === 'cockpit' && state !== 'crashed' && state !== 'menu' && stats.kind !== 'person';
   if (cockpitOn !== panelHeight > 0) {
     cockpit.setVisible(cockpitOn);
     panelHeight = cockpitOn ? cockpit.panelHeight : 0;
     updateProjection();
   }
-  if (cameraMode === 'cockpit' && state !== 'crashed') {
+  if (cockpitOn) {
     const offset =
-      stats.kind === 'heli'
+      stats.kind === 'plane' && stats.cockpit
+        ? tmp.set(...stats.cockpit)
+        : stats.kind === 'heli'
         ? tmp.set(0, 0.5, -1.4)
         : stats.kind === 'glider'
           ? tmp.set(0, 0.55, -1.5)
@@ -489,6 +522,7 @@ function handleRace(dt: number) {
 function handleMission(dt: number, agl: number) {
   const m = mission;
   if (!m) return;
+  if (m.id === infil.mission.id) return handleInfil(dt, agl, m);
   const isFire = m.id === fire.mission.id;
   const event = isFire
     ? fire.update(dt, vehicle.position, velocity, vehicle.onGround, agl, dropRequest && state === 'flying', airmass.wind)
@@ -500,18 +534,7 @@ function handleMission(dt: number, agl: number) {
     sound.success();
     hud.popup(event.text);
   } else if (event?.type === 'done') {
-    const first = !(m.id in save.missions);
-    const reward = first ? m.reward : Math.max(5, Math.round(m.reward / 4));
-    const best = save.missions[m.id];
-    const record = best === undefined || event.time < best;
-    if (record) save.missions[m.id] = event.time;
-    save.coins += reward;
-    writeSave(save);
-    sound.allCollected();
-    state = 'finished';
-    hud.setMessage(
-      `🎯 ${m.name} geschafft!\nZeit ${formatTime(event.time)}${record && !first ? ' – neue Bestzeit! 🏆' : ''}\n+${reward} Punkte${first ? ' (erstes Mal!)' : ''}\n${againText()}`,
-    );
+    missionDone(m, event.time);
   } else if (event?.type === 'fail') {
     state = 'finished';
     sound.fail();
@@ -526,6 +549,68 @@ function handleMission(dt: number, agl: number) {
   }
   hud.setTopInfo(`🎯 ${formatTime(missions.elapsed)}`, done ? m.name : missions.statusText(agl));
   pointTo(done ? undefined : missions.target);
+}
+
+// ---------- Operation Nachtfalke ----------
+let infoTimer = 0;
+function flashMessage(text: string, ms = 4000) {
+  hud.setMessage(text);
+  window.clearTimeout(infoTimer);
+  infoTimer = window.setTimeout(() => state === 'flying' && hud.setMessage(''), ms);
+}
+
+function handleInfil(dt: number, agl: number, m: Mission) {
+  const action = actionRequest;
+  actionRequest = false;
+  const ev = state === 'flying' ? infil.update(dt, vehicle, action, sky.night) : null;
+  if (ev?.type === 'jet') {
+    // Einsteigen geschafft: ab jetzt fliegt man die MiG-29
+    setVehicle(getVehicle('mig29'), false);
+    vehicle.reset(infil.base.migSpot.clone(), infil.base.heading, 0, true);
+    wasOnGround = true;
+    model.model.visible = cameraMode === 'chase';
+    syncModel(0);
+    snapCamera();
+    sound.success();
+    flashMessage('Im Cockpit! Die Triebwerke laufen an …', 3000);
+  } else if (ev?.type === 'info') {
+    flashMessage(ev.text);
+  } else if (ev?.type === 'noticed') {
+    sound.notice();
+  } else if (ev?.type === 'alarm') {
+    sound.fail();
+    flashMessage('🚨 Alarm! Du wurdest entdeckt – lauf und versteck dich!', 3500);
+  } else if (ev?.type === 'done') {
+    const unlocked = !save.owned.includes('mig29');
+    if (unlocked) save.owned.push('mig29');
+    missionDone(m, ev.time, unlocked ? '\n🎖 Die MiG-29 gehört jetzt dir – im Hangar und zum Fliegen!' : '');
+  } else if (ev?.type === 'fail') {
+    state = 'finished';
+    sound.fail();
+    hud.setMessage(`❌ ${ev.reason}\nMission nicht geschafft\n${againText()}`);
+  }
+  const done = state === 'finished';
+  const big = infil.alarm && infil.active ? `🚨 ${formatTime(infil.elapsed)}` : `🪂 ${formatTime(infil.elapsed)}`;
+  hud.setTopInfo(big, done ? m.name : infil.statusText(vehicle, agl, touch.enabled));
+  const sneaking = infil.active && ['canopy', 'foot', 'boarding', 'startup'].includes(infil.phase);
+  hud.setStealth(sneaking ? infil.suspicion : null, infil.alarm);
+  pointTo(done ? undefined : infil.target(vehicle.position));
+}
+
+/** Mission geschafft: Punkte, Bestzeit und Meldung */
+function missionDone(m: Mission, time: number, extra = '') {
+  const first = !(m.id in save.missions);
+  const reward = first ? m.reward : Math.max(5, Math.round(m.reward / 4));
+  const best = save.missions[m.id];
+  const record = best === undefined || time < best;
+  if (record) save.missions[m.id] = time;
+  save.coins += reward;
+  writeSave(save);
+  sound.allCollected();
+  state = 'finished';
+  hud.setMessage(
+    `🎯 ${m.name} geschafft!\nZeit ${formatTime(time)}${record && !first ? ' – neue Bestzeit! 🏆' : ''}\n+${reward} Punkte${first ? ' (erstes Mal!)' : ''}${extra}\n${againText()}`,
+  );
 }
 
 // ---------- Segelflug ----------
@@ -613,6 +698,20 @@ function syncModel(dt: number) {
   if (model.propeller) model.propeller.rotation.z += dt * (20 + vehicle.throttle * 60);
   for (const p of model.propellers ?? []) p.rotation.z += dt * (20 + vehicle.throttle * 60);
   if (model.flame) model.flame.scale.set(1, 1, 0.2 + vehicle.throttle * (0.9 + Math.random() * 0.25));
+  for (const f of model.flames ?? []) {
+    const spool = isInfil() && infil.phase === 'startup' ? infil.spool * 0.25 : 1;
+    f.scale.set(1, 1, (0.15 + vehicle.throttle * (0.9 + Math.random() * 0.25)) * spool);
+  }
+  if (vehicle instanceof PersonPhysics) {
+    animatePerson(model, {
+      mode: vehicle.mode,
+      step: vehicle.step,
+      speed: vehicle.speed,
+      crouch: vehicle.crouched,
+      canopyOpen: vehicle.canopyOpen,
+      brake: vehicle.brake,
+    });
+  }
   if (model.rotor) model.rotor.rotation.y -= dt * (vehicle.onGround && vehicle.throttle < 0.4 ? 9 + vehicle.throttle * 30 : 26);
   if (model.tailRotor) model.tailRotor.rotation.x += dt * 45;
 }
@@ -641,11 +740,17 @@ function simulate(dt: number) {
   wind.update(dt, save.settings.wind || weatherInfo(save.weather).precipitation !== 'none');
   const controls = {
     throttle: input.axis('KeyS', 'KeyW'),
-    pitch: clampAxis(input.axis('ArrowUp', 'ArrowDown') + touch.pitch) * (invertPitch && stats.kind !== 'heli' ? -1 : 1),
+    pitch: clampAxis(input.axis('ArrowUp', 'ArrowDown') + touch.pitch) * (invertPitch && stats.kind !== 'heli' && stats.kind !== 'person' ? -1 : 1),
     roll: clampAxis(input.axis('ArrowLeft', 'ArrowRight') + touch.roll),
     yaw: input.axis('KeyA', 'KeyD'),
     assist,
   };
+  if (vehicle instanceof PersonPhysics) vehicle.sneakKey = input.isDown('ShiftLeft') || input.isDown('ShiftRight');
+  // Beim Einsteigen und Anlassen der MiG gibt es noch keinen Schub
+  if (isInfil() && infil.throttleLocked && stats.kind === 'plane') {
+    controls.throttle = 0;
+    vehicle.throttle = 0;
+  }
   // Schieben schätzen (für die Kugel im Wendezeiger); der Segler rechnet es selbst
   slipEstimate += ((vehicle.onGround || stats.kind === 'heli' ? 0 : controls.roll * 0.5 - controls.yaw * 0.7) * (assist ? 0.3 : 1) - slipEstimate) * Math.min(1, dt * 3);
 
@@ -663,10 +768,12 @@ function simulate(dt: number) {
     if (!heliHold) vehicle.position.addScaledVector(airmass.wind, dt);
     vehicle.position.addScaledVector(wind.velocity, dt);
     // Thermik und Hangwind heben auch Motorflugzeuge etwas an
-    if (stats.kind !== 'glider') vehicle.position.y += air * (stats.kind === 'heli' ? (heliHold ? 0.15 : 0.4) : 0.6) * dt;
+    if (stats.kind !== 'glider' && stats.kind !== 'person') vehicle.position.y += air * (stats.kind === 'heli' ? (heliHold ? 0.15 : 0.4) : 0.6) * dt;
   }
   const amphibian = stats.kind === 'plane' && !!stats.amphibian;
+  if (isInfil()) infil.updateAircraft(dt);
   if (reason) crash(reason);
+  else if (stats.kind === 'person' && vehicle.onGround && terrain.isWater(vehicle.position.x, vehicle.position.z)) crash('Im Wasser gelandet – mit dem ganzen Gepäck geht das nicht!');
   else if (vehicle.onGround && !amphibian && terrain.isWater(vehicle.position.x, vehicle.position.z)) crash('Im Wasser gelandet – dafür bräuchte man ein Wasserflugzeug!');
   else if (vehicle.onGround && amphibian && terrain.isWater(vehicle.position.x, vehicle.position.z) && !terrain.isLake(vehicle.position.x, vehicle.position.z)) crash('Im Fluss gelandet – zu schmal für den Pelikan!');
 
@@ -686,7 +793,7 @@ function simulate(dt: number) {
       hud.setMessage('');
     }
     // Landung erkannt
-    if (vehicle.onGround && !wasOnGround && state === 'flying') {
+    if (vehicle.onGround && !wasOnGround && state === 'flying' && stats.kind !== 'person') {
       sound.success();
       const onWater = terrain.isLake(vehicle.position.x, vehicle.position.z);
       const away = Math.hypot(vehicle.position.x - airfield.center.x, vehicle.position.z - airfield.center.z) > 700;
@@ -712,7 +819,7 @@ function simulate(dt: number) {
 
   // Gebietsgrenze
   const margin = terrain.outsideDistance(vehicle.position.x, vehicle.position.z);
-  if (state === 'flying') {
+  if (state === 'flying' && !(isInfil() && infil.phase === 'aboard')) {
     if (margin > 500) {
       outsideTime += dt;
       hud.setMessage(`Du verlässt das Gebiet – kehre um!\n${Math.ceil(10 - outsideTime)}`);
@@ -731,7 +838,7 @@ function simulate(dt: number) {
   hud.update({
     speed: vehicle.speed,
     altitude: vehicle.position.y,
-    aboveGround: agl,
+    aboveGround: stats.kind === 'person' ? agl - 1 : agl,
     heading: vehicle.headingDeg,
     throttle: vehicle.throttle,
     stalled: vehicle.stalled,
@@ -763,6 +870,7 @@ function frame() {
     }
     if ((input.wasPressed('KeyR') || touch.wasPressed('release')) && vehicle instanceof GliderPhysics) handleLaunchEvent(launch.release(vehicle));
     if (input.wasPressed('KeyB') || touch.wasPressed('drop')) dropRequest = true;
+    if (input.wasPressed('KeyE') || input.wasPressed('Enter') || touch.wasPressed('action')) actionRequest = true;
     if (input.wasPressed('Space') || touch.wasPressed('restart')) startFlight();
     if (input.wasPressed('KeyM') || touch.wasPressed('menu')) openMenu();
   }
@@ -786,20 +894,30 @@ function frame() {
   }
 
   const flying = active && state !== 'crashed';
-  if (stats.kind === 'glider') {
+  if (vehicle instanceof PersonPhysics) {
+    // in der Hercules brummen die Propeller, im Fall rauscht der Wind
+    const m = vehicle.mode;
+    sound.engine('prop', 0.9, 70, flying && m === 'aboard');
+    sound.airflow(m === 'freefall' ? vehicle.speed * 1.3 : vehicle.speed * 2, flying && (m === 'freefall' || m === 'canopy'));
+    sound.vario(null);
+  } else if (stats.kind === 'glider') {
     // kein Motor: Fahrtwind, Vario und im Schlepp das Schleppflugzeug vor einem
     const tug = launch.tugThrottle > 0 && launch.phase !== 'idle' ? THREE.MathUtils.clamp(1 - launch.tugDistance / 900, 0, 1) : 0;
     sound.engine('prop', tug, 30, flying && tug > 0.05);
     sound.airflow(vehicle.speed, flying);
     sound.vario(flying && !vehicle.onGround ? vehicle.verticalSpeed : null);
   } else {
-    const engineKind = stats.kind === 'heli' ? 'heli' : model.flame ? 'jet' : 'prop';
-    sound.engine(engineKind, vehicle.throttle, vehicle.speed, flying);
+    const engineKind = stats.kind === 'heli' ? 'heli' : model.flame || model.flames ? 'jet' : 'prop';
+    const starting = isInfil() && infil.phase === 'startup';
+    sound.engine(engineKind, starting ? infil.spool * 0.3 : vehicle.throttle, vehicle.speed, flying && (!starting || infil.spool > 0.05));
     sound.airflow(0, false);
     sound.vario(null);
   }
   touch.showExtra('release', stats.kind === 'glider' && launch.towing && state === 'flying');
   touch.showExtra('drop', mode === 'missions' && mission?.id === fire.mission.id && state === 'flying');
+  touch.setAction(isInfil() && state === 'flying' && !paused ? infil.actionLabel(vehicle.position) : null);
+  sound.siren(isInfil() && infil.alarm && infil.active && state === 'flying' && !paused);
+  if (!isInfil() || state === 'menu') hud.setStealth(null, false);
 
   if (!paused) {
     // Uhr läuft (1 Stunde pro Minute)
@@ -826,6 +944,7 @@ function frame() {
   scenery.update(camera.position);
   sky.update(dt * (paused ? 0 : timeScale), camera.position, tmp.copy(airmass.wind).add(wind.velocity));
   nightLights.update(dt, sky.night);
+  infil.base.setNight(sky.night);
   airfield.setWind(airmass.wind);
   const w = weatherInfo(save.weather);
   const windSpeed = Math.hypot(airmass.wind.x, airmass.wind.z);
@@ -842,7 +961,7 @@ function frame() {
         kind: stats.kind,
         speed: vehicle.speed,
         maxSpeed: stats.maxSpeed,
-        stallSpeed: stats.kind === 'heli' ? 0 : stats.stallSpeed,
+        stallSpeed: stats.kind === 'heli' || stats.kind === 'person' ? 0 : stats.stallSpeed,
         altitude: vehicle.position.y,
         agl: vehicle.position.y - terrain.surfaceAt(vehicle.position.x, vehicle.position.z),
         verticalSpeed: stats.kind === 'glider' ? vehicle.verticalSpeed : climb,
@@ -871,12 +990,13 @@ requestAnimationFrame(frame);
 
 // Zum Testen in der Browser-Konsole
 (window as unknown as Record<string, unknown>).game = {
-  camera, scene, terrain, scenery, coins, race, traffic, save, airfield, missions, volcano, airmass, launch, fire, sky, cockpit,
+  camera, scene, terrain, scenery, coins, race, traffic, save, airfield, missions, volcano, airmass, launch, fire, sky, cockpit, infil,
   /** Simulation vorspulen (zum Testen): Sekunden Spielzeit in 1/60-s-Schritten */
   advance(seconds: number, keys: string[] = []) {
     for (const k of keys) window.dispatchEvent(new KeyboardEvent('keydown', { code: k }));
     for (let t = 0; t < seconds && (state === 'flying' || state === 'finished'); t += 1 / 60) {
       simulate(1 / 60);
+      actionRequest = false;
       airmass.update(1 / 60, vehicle.position, sky.cloudColor);
       traffic.update(1 / 60);
     }
@@ -885,6 +1005,8 @@ requestAnimationFrame(frame);
     snapCamera();
     return state;
   },
+  /** Aktionstaste auslösen (zum Testen) */
+  action() { actionRequest = true; },
   get hour() { return hour; },
   set hour(h: number) { hour = h; setConditions(false); },
   get vehicle() { return vehicle; },

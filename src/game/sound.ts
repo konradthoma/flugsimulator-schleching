@@ -216,6 +216,42 @@ export class Sound {
     this.tone(45, 0, 1.8, 'sine', 0.25 * volume);
   }
 
+  /** Eine Wache ist misstrauisch geworden */
+  notice() {
+    this.tone(523, 0, 0.12, 'sine', 0.12);
+    this.tone(698, 0.1, 0.22, 'sine', 0.12);
+  }
+
+  private sirenNodes?: { osc: OscillatorNode; lfo: OscillatorNode; gain: GainNode };
+
+  /** Alarmsirene der Basis (auf- und abschwellender Heulton) */
+  siren(active: boolean) {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    if (!this.sirenNodes) {
+      if (!active) return;
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.value = 520;
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 0.35;
+      const depth = ctx.createGain();
+      depth.gain.value = 260;
+      lfo.connect(depth).connect(osc.frequency);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 1400;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      osc.connect(filter).connect(gain).connect(ctx.destination);
+      osc.start();
+      lfo.start();
+      this.sirenNodes = { osc, lfo, gain };
+    }
+    const on = active && this.enabled;
+    this.sirenNodes.gain.gain.setTargetAtTime(on ? 0.035 : 0, ctx.currentTime, 0.3);
+  }
+
   crash() {
     this.tone(110, 0, 0.5, 'sawtooth', 0.2);
     this.tone(70, 0.05, 0.7, 'square', 0.12);

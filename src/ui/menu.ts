@@ -4,7 +4,7 @@ import type { Mission } from '../game/missions';
 import { TIMES, WEATHER, weatherInfo, WeatherKind, formatClock } from '../world/weather';
 import type { LaunchKind } from '../game/launch';
 
-const ICON: Record<string, string> = { plane: '✈', heli: '🚁', glider: '🦅' };
+const ICON: Record<string, string> = { plane: '✈', heli: '🚁', glider: '🦅', person: '🪂' };
 
 const maxSpeed = Math.max(...VEHICLES.map((v) => v.maxSpeed));
 
@@ -115,6 +115,7 @@ export class PlaneMenu {
   private blocker(): string | null {
     const v = getVehicle(this.save.plane);
     if (!this.save.owned.includes(v.id)) return 'Erst im Hangar kaufen';
+    if (this.save.mode === 'missions' && this.mission.anyVehicle) return null;
     if (this.save.mode === 'missions' && this.mission.heliOnly && v.kind !== 'heli') return 'Dafür brauchst du einen Hubschrauber 🚁';
     if (this.save.mode === 'missions' && this.mission.waterBomber && !(v.kind === 'heli' || (v.kind === 'plane' && v.amphibian))) return 'Dafür brauchst du den Pelikan oder einen Hubschrauber 🚒';
     return null;
@@ -154,7 +155,7 @@ export class PlaneMenu {
 
   private buyVehicle(id: string) {
     const v = getVehicle(id);
-    if (this.save.owned.includes(id) || this.save.coins < v.price) return;
+    if (this.save.owned.includes(id) || this.save.coins < v.price || (v.kind === 'plane' && v.unlockMission)) return;
     this.save.coins -= v.price;
     this.save.owned.push(id);
     this.save.plane = id;
@@ -190,7 +191,8 @@ export class PlaneMenu {
     const blocker = this.blocker();
     this.startBtn.dataset.action = 'start';
     this.startBtn.disabled = !!blocker;
-    this.startBtn.textContent = blocker ?? `Los geht's mit ${getVehicle(s.plane).name}! ${ICON[getVehicle(s.plane).kind]}`;
+    const jump = s.mode === 'missions' && this.mission.anyVehicle;
+    this.startBtn.textContent = blocker ?? (jump ? `Los geht's – Absprung! 🪂` : `Los geht's mit ${getVehicle(s.plane).name}! ${ICON[getVehicle(s.plane).kind]}`);
   }
 
   private renderPlay(): string {
@@ -217,16 +219,22 @@ export class PlaneMenu {
           return `<button class="mission${m.id === s.mission ? ' selected' : ''}" data-mission="${m.id}">
             <b>${m.name}${done !== undefined ? ' ✅' : ''}</b>
             <small>${esc(m.description)}</small>
-            <span class="tags">${m.heliOnly ? '<i>🚁 nur Hubschrauber</i>' : ''}${m.waterBomber ? '<i>🚒 Pelikan oder 🚁</i>' : ''}<i>${reward}</i>${done !== undefined ? `<i>Bestzeit ${formatTime(done)}</i>` : ''}</span>
+            <span class="tags">${m.heliOnly ? '<i>🚁 nur Hubschrauber</i>' : ''}${m.waterBomber ? '<i>🚒 Pelikan oder 🚁</i>' : ''}${m.anyVehicle ? '<i>🪂 Fallschirm, zu Fuß und MiG-29</i>' : ''}<i>${reward}</i>${done !== undefined ? `<i>Bestzeit ${formatTime(done)}</i>` : ''}</span>
           </button>`;
         })
         .join('')}</div>`;
     }
 
-    html += `<h2>Dein Fluggerät</h2><div class="cards">${this.ownedVehicles()
-      .map((x) => this.vehicleCard(x, x.id === v.id, false))
-      .join('')}</div>`;
-    if (v.kind === 'glider') {
+    const provided = s.mode === 'missions' && this.mission.anyVehicle;
+    if (provided) {
+      html += `<p class="hint">🪂 Für diese Mission brauchst du kein eigenes Fluggerät: Du springst aus einer Hercules ab und fliegst mit der erbeuteten MiG-29 zurück.<br />
+        ${document.body.classList.contains('touch') ? 'Steuerung: Joystick zum Laufen und Lenken, Regler rechts = Tempo (unten schleichen, oben rennen), grüner Knopf = Aktion.' : 'Steuerung: Pfeiltasten laufen und lenken, W/S Tempo, Shift schleichen, E Aktion (springen, Schirm öffnen, einsteigen).'}</p>`;
+    } else {
+      html += `<h2>Dein Fluggerät</h2><div class="cards">${this.ownedVehicles()
+        .map((x) => this.vehicleCard(x, x.id === v.id, false))
+        .join('')}</div>`;
+    }
+    if (v.kind === 'glider' && !provided) {
       const launches: { id: LaunchKind; title: string; text: string }[] = [
         { id: 'winch', title: '🪝 Windenstart', text: 'Die Winde zieht dich in 30 Sekunden auf ca. 350 m. Nach dem Abheben steil hochziehen!' },
         { id: 'aerotow', title: '🛩 Flugzeugschlepp', text: 'Ein Motorflugzeug schleppt dich am Seil auf 650 m. Bleib genau dahinter.' },
@@ -270,6 +278,7 @@ export class PlaneMenu {
     let action = '';
     if (shop) {
       if (owned) action = `<span class="owned">✅ Gehört dir</span>`;
+      else if (v.kind === 'plane' && v.unlockMission) action = `<span class="price">🎖 Belohnung für die Mission „Operation Nachtfalke“</span>`;
       else if (this.save.coins >= v.price) action = `<span class="buy" data-buy="${v.id}">Kaufen für ${v.price} 🪙</span>`;
       else action = `<span class="price">🔒 ${v.price} 🪙 <small>(dir fehlen ${v.price - this.save.coins})</small></span>`;
     }
