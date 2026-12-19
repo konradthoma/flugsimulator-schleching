@@ -143,6 +143,8 @@ export class EnemyBase {
     const dv = lb.v - la.v;
     for (const box of this.boxes) {
       if (box.seeThrough) continue;
+      // wer selbst auf oder in dem Kasten steht (Turmwache), sieht über ihn hinweg
+      if (la.u > box.u0 && la.u < box.u1 && la.v > box.v0 && la.v < box.v1) continue;
       // Strecke gegen Rechteck (Slab-Verfahren)
       let t0 = 0;
       let t1 = 1;
