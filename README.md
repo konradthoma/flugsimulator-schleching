@@ -30,7 +30,8 @@ Spiele:
   Abenddämmerung. Es gibt keine Waffen: Die Wachen sehen dich nur im Lichtkegel ihrer Taschenlampen
   (Streifen) und Suchscheinwerfer (Türme) – die Kegel sieht man am Boden. Hören können sie dich aber:
   Wer geht oder rennt, macht sie misstrauisch, dann drehen sie sich mit der Lampe zum Geräusch. Wer
-  erwischt wird, ist gefangen. Wer es schafft, bekommt die MiG-29 für den Hangar.
+  erwischt wird, ist gefangen. Bei jedem Versuch ist ein anderes von drei Löchern im Zaun offen, und die
+  Streifen beginnen an anderen Stellen. Wer es schafft, bekommt die MiG-29 für den Hangar.
 - **Segelflug:** Mit dem Segelflugzeug Milan an der Winde (schnell, ca. 350 m) oder im Flugzeugschlepp
   hinter der Piccolo (auf 650 m) starten. Danach oben bleiben mit Thermik unter den Quellwolken, an
   sonnigen Südhängen und im Hangaufwind. Das Vario piept beim Steigen, ein Pfeil zeigt zur nächsten
@@ -85,9 +86,11 @@ Die besten 5 Münzflüge und Rennzeiten stehen unter **Rekorde**. Alles wird im 
 | Leertaste | ↻ | Neustart | |
 | M | ✈ | Menü und Hangar | |
 
-Zu Fuß (Operation Nachtfalke): ↑/↓ bzw. Joystick vor und zurück, ←/→ drehen, A/D seitwärts, W/S bzw. der
-Regler rechts wählt das Tempo (unten schleichen, Mitte gehen, oben rennen), Shift hält geduckt.
-Am Schirm: ←/→ lenken, ↓ bzw. Joystick nach unten bremst und fängt kurz vor dem Boden ab.
+Zu Fuß (Operation Nachtfalke): ↑/↓ vor und zurück, ←/→ drehen, A/D seitwärts, W/S wählt das Tempo
+(schleichen, gehen, rennen), Shift hält geduckt. Am Handy schiebt man den Joystick in die gewünschte
+Laufrichtung (wenig = schleichen, ganz = gehen), 🏃 gedrückt halten = rennen, 🧎 = ducken ein/aus.
+Am Schirm: ←/→ lenken, ↓ bremst. Unter 12 m über Grund ↓ oder E halten (am Handy den grünen Knopf
+„Abfangen“) – dann landet man weich; mit Flughilfe fängt der Springer von selbst ab.
 
 Tipp fürs iPad: In Safari auf „Teilen → Zum Home-Bildschirm“ tippen, dann läuft das Spiel im Vollbild.
 

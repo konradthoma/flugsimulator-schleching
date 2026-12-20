@@ -20,7 +20,13 @@ export const FENCE = { u0: -720, u1: 720, v0: -90, v1: 330 };
 const FENCE_HEIGHT = 3;
 /** Lücken im Zaun: Tor und das Loch (u-Bereich bzw. v-Bereich auf einer Seite) */
 const GATE = { side: 'v1' as const, from: 272, to: 288 };
-const HOLE = { side: 'v0' as const, from: -262, to: -256 };
+/** Mögliche Löcher im Zaun: jede Mission ist eines davon offen (Seite und Mitte, 6 m breit) */
+const HOLES: { side: 'v0' | 'u0'; at: number }[] = [
+  { side: 'v0', at: -259 },
+  { side: 'v0', at: 255 },
+  { side: 'u0', at: 150 },
+];
+const HOLE_W = 6;
 
 interface Box {
   u0: number;
@@ -31,6 +37,8 @@ interface Box {
   top: number;
   /** Zaun: man sieht hindurch */
   seeThrough?: boolean;
+  /** abgeschaltet (Zaunstück am offenen Loch) */
+  off?: boolean;
 }
 
 export interface Tower {
@@ -59,6 +67,10 @@ export class EnemyBase {
   readonly gate: THREE.Vector3;
   readonly towers: Tower[] = [];
   private boxes: Box[] = [];
+  /** Zaunstücke über den möglichen Löchern und das aufgebogene Stück je Loch */
+  private patches: { mesh: THREE.Mesh; box: Box; torn: THREE.Mesh }[] = [];
+  /** Welches Loch gerade offen ist */
+  holeIndex = 0;
   private floods: { x: number; z: number; r: number }[] = [];
   private nightParts: { mat: THREE.Material & { opacity: number }; full: number }[] = [];
   private lampMats: THREE.MeshBasicMaterial[] = [];
@@ -70,7 +82,7 @@ export class EnemyBase {
     this.heading = Math.atan2(-this.dir.x, -this.dir.z);
     this.center.set(CENTER.x, terrain.heightAt(CENTER.x, CENTER.z), CENTER.z);
     this.migSpot = this.world(-555, 0);
-    this.hole = this.world((HOLE.from + HOLE.to) / 2, FENCE.v0);
+    this.hole = this.holeWorld(0);
     this.gate = this.world((GATE.from + GATE.to) / 2, FENCE.v1);
 
     this.buildGround();
@@ -121,6 +133,7 @@ export class EnemyBase {
     if (l.u < FENCE.u0 - 50 || l.u > FENCE.u1 + 50 || l.v < FENCE.v0 - 50 || l.v > FENCE.v1 + 50) return;
     let { u, v } = l;
     for (const b of this.boxes) {
+      if (b.off) continue;
       if (u < b.u0 - radius || u > b.u1 + radius || v < b.v0 - radius || v > b.v1 + radius) continue;
       // kürzester Weg hinaus
       const out = [b.u0 - radius - u, b.u1 + radius - u, b.v0 - radius - v, b.v1 + radius - v];
@@ -355,53 +368,91 @@ export class EnemyBase {
     tex.wrapS = THREE.RepeatWrapping;
     tex.colorSpace = THREE.SRGBColorSpace;
     const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.3 });
-    const positions: number[] = [];
-    const uvs: number[] = [];
-    const indices: number[] = [];
     const posts: THREE.Vector3[] = [];
+    /** Zaunstrecke als eigenes Netz mit Kollisionskasten */
     const segment = (ua: number, va: number, ub: number, vb: number) => {
+      const positions: number[] = [];
+      const uvs: number[] = [];
+      const indices: number[] = [];
       const len = Math.hypot(ub - ua, vb - va);
       const n = Math.max(1, Math.round(len / 4));
-      const base = positions.length / 3;
       for (let i = 0; i <= n; i++) {
         const t = i / n;
         const p = this.world(ua + (ub - ua) * t, va + (vb - va) * t);
         positions.push(p.x, p.y - 0.2, p.z, p.x, p.y + FENCE_HEIGHT, p.z);
         uvs.push((t * len) / 3, 0, (t * len) / 3, 1);
         if (i > 0) {
-          const k = base + (i - 1) * 2;
+          const k = (i - 1) * 2;
           indices.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
         }
         posts.push(p);
       }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, mat);
+      this.group.add(mesh);
       // Kollision: dünner Kasten entlang der Strecke
       const top = Math.max(this.world(ua, va).y, this.world(ub, vb).y) + FENCE_HEIGHT;
-      this.boxes.push({ u0: Math.min(ua, ub) - 0.2, u1: Math.max(ua, ub) + 0.2, v0: Math.min(va, vb) - 0.2, v1: Math.max(va, vb) + 0.2, top, seeThrough: true });
+      const box: Box = { u0: Math.min(ua, ub) - 0.2, u1: Math.max(ua, ub) + 0.2, v0: Math.min(va, vb) - 0.2, v1: Math.max(va, vb) + 0.2, top, seeThrough: true };
+      this.boxes.push(box);
+      return { mesh, box };
     };
     const { u0, u1, v0, v1 } = FENCE;
-    segment(u0, v0, HOLE.from, v0);
-    segment(HOLE.to, v0, u1, v0);
+    // Seite mit Lücken an den möglichen Löchern; die Lücken bekommen eigene Zaunstücke
+    const withHoles = (side: 'v0' | 'u0', from: number, to: number, line: (t: number) => [number, number]) => {
+      const holes = HOLES.map((h, i) => ({ ...h, i })).filter((h) => h.side === side).sort((a, b) => a.at - b.at);
+      let at = from;
+      for (const h of holes) {
+        const a = h.at - HOLE_W / 2;
+        const b = h.at + HOLE_W / 2;
+        segment(...line(at), ...line(a));
+        const patch = segment(...line(a), ...line(b));
+        const torn = new THREE.Mesh(new THREE.PlaneGeometry(HOLE_W, 1.6), mat);
+        const c = this.holeWorld(h.i);
+        torn.position.set(c.x, c.y + 0.5, c.z);
+        torn.rotation.y = this.heading + (side === 'u0' ? Math.PI / 2 : 0);
+        torn.rotateX(-1.1);
+        this.group.add(torn);
+        this.patches[h.i] = { ...patch, torn };
+        at = b;
+      }
+      segment(...line(at), ...line(to));
+    };
+    withHoles('v0', u0, u1, (t) => [t, v0]);
     segment(u1, v0, u1, v1);
     segment(u1, v1, GATE.to, v1);
     segment(GATE.from, v1, u0, v1);
-    segment(u0, v1, u0, v0);
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    geo.setIndex(indices);
-    geo.computeVertexNormals();
-    this.group.add(new THREE.Mesh(geo, mat));
+    withHoles('u0', v0, v1, (t) => [u0, t]);
     const postMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.06, 0.06, FENCE_HEIGHT + 0.3, 5).translate(0, FENCE_HEIGHT / 2, 0), new THREE.MeshStandardMaterial({ color: '#7b8086' }), posts.length);
     const mtx = new THREE.Matrix4();
     posts.forEach((p, i) => postMesh.setMatrixAt(i, mtx.makeTranslation(p.x, p.y - 0.2, p.z)));
     this.group.add(postMesh);
-    // aufgebogener Zaun am Loch
-    const torn = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.6), mat);
-    const h = this.hole;
-    torn.position.set(h.x, h.y + 0.5, h.z);
-    torn.rotation.y = this.heading;
-    torn.rotateX(-1.1);
-    this.group.add(torn);
+    this.setHole(0);
+  }
+
+  /** Mitte eines möglichen Lochs (Welt) */
+  private holeWorld(i: number) {
+    const h = HOLES[i];
+    return h.side === 'v0' ? this.world(h.at, FENCE.v0) : this.world(FENCE.u0, h.at);
+  }
+
+  /** Öffnet eines der möglichen Löcher im Zaun, die anderen sind zu */
+  setHole(i: number) {
+    this.holeIndex = i;
+    this.hole.copy(this.holeWorld(i));
+    this.patches.forEach((p, k) => {
+      p.mesh.visible = k !== i;
+      p.box.off = k === i;
+      p.torn.visible = k === i;
+    });
+  }
+
+  /** Anzahl der möglichen Löcher */
+  get holeCount() {
+    return HOLES.length;
   }
 
   private buildTowers() {

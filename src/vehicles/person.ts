@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { adder, mat, VehicleBase, VehicleModel } from './vehicle';
+import { mat, VehicleBase, VehicleModel } from './vehicle';
+import { animateGait, buildHumanoid, Gait, Humanoid, resetPose } from './humanoid';
 
 /** Fallschirmspringer bzw. Soldat zu Fuß (nur in der Mission „Operation Nachtfalke“). */
 export interface PersonStats extends VehicleBase {
@@ -28,38 +29,18 @@ export const HIP = 1.0;
  * Bezugspunkt ist die Hüfte, die Füße liegen 1 m tiefer.
  */
 function buildPerson(): VehicleModel {
-  const uniform = mat('#4f5b3a', 0.9);
-  const dark = mat('#2c3324', 0.9);
-  const skin = mat('#d9a988', 0.8);
-  const black = mat('#1c1d1f', 0.7);
   const model = new THREE.Group();
-  const body = new THREE.Group();
-  model.add(body);
-  const add = adder(body);
-
-  add(new THREE.BoxGeometry(0.46, 0.62, 0.28), uniform, 0, 0.36, 0); // Oberkörper
-  add(new THREE.BoxGeometry(0.4, 0.5, 0.2), dark, 0, 0.38, 0.22); // Fallschirm-Packsack
-  add(new THREE.SphereGeometry(0.13, 8, 6), skin, 0, 0.8, 0); // Kopf
-  add(new THREE.SphereGeometry(0.16, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), dark, 0, 0.83, 0); // Helm
-  add(new THREE.BoxGeometry(0.2, 0.06, 0.05), black, 0, 0.82, -0.13); // Nachtsichtgerät
-
-  const limb = (w: number, h: number, material: THREE.Material, x: number, y: number) => {
-    const pivot = new THREE.Group();
-    pivot.position.set(x, y, 0);
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, w).translate(0, -h / 2, 0), material);
-    pivot.add(m);
-    body.add(pivot);
-    return pivot;
-  };
-  const legL = limb(0.17, 0.95, uniform, -0.12, 0.05);
-  const legR = limb(0.17, 0.95, uniform, 0.12, 0.05);
-  const armL = limb(0.12, 0.62, uniform, -0.3, 0.64);
-  const armR = limb(0.12, 0.62, uniform, 0.3, 0.64);
-  for (const leg of [legL, legR]) {
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.3), black);
-    boot.position.set(0, -0.95, -0.05);
-    leg.add(boot);
-  }
+  const rig = buildHumanoid({
+    uniform: '#4f5b3a',
+    gear: '#343d29',
+    skin: '#d9a988',
+    boots: '#1c1d1f',
+    headwear: 'helmet',
+    headwearColor: '#2c3324',
+    pack: '#2c3324',
+  });
+  model.add(rig.root);
+  const body = rig.root;
 
   // Gleitschirm: gewölbte Kappe aus Zellen, Leinen zu den Schultern
   const canopy = new THREE.Group();
@@ -89,52 +70,54 @@ function buildPerson(): VehicleModel {
   canopy.visible = false;
   model.add(canopy);
 
-  return { model, parts: { body, legL, legR, armL, armR, canopy } };
+  model.userData.rig = rig;
+  return { model, parts: { body, canopy } };
 }
 
 /** Haltung je nach Bewegungsart: an Bord, freier Fall, am Schirm oder zu Fuß. */
 export function animatePerson(
   m: VehicleModel,
-  pose: { mode: string; step: number; speed: number; crouch: boolean; canopyOpen: number; brake: number },
+  pose: { mode: string; step: number; speed: number; gait: Gait; crouch: boolean; canopyOpen: number; brake: number },
 ) {
-  const p = m.parts!;
-  const body = p.body;
-  const legSwing = Math.sin(pose.step) * Math.min(0.7, pose.speed * 0.16);
-  body.rotation.set(0, 0, 0);
-  body.position.set(0, 0, 0);
-  p.canopy.visible = pose.canopyOpen > 0.01;
-  if (p.canopy.visible) {
+  const rig = m.model.userData.rig as Humanoid;
+  const canopy = m.parts!.canopy;
+  canopy.visible = pose.canopyOpen > 0.01;
+  if (canopy.visible) {
     const k = pose.canopyOpen;
-    p.canopy.scale.set(0.25 + 0.75 * k, k, 0.6 + 0.4 * k);
+    canopy.scale.set(0.25 + 0.75 * k, k, 0.6 + 0.4 * k);
   }
   if (pose.mode === 'freefall') {
-    // Bauch nach unten, Arme und Beine gespreizt
-    body.rotation.x = -1.35;
-    p.legL.rotation.set(0.35, 0, -0.25);
-    p.legR.rotation.set(0.35, 0, 0.25);
-    p.armL.rotation.set(0, 0, -1.9);
-    p.armR.rotation.set(0, 0, 1.9);
+    // Bauch nach unten, Hohlkreuz, Arme und Beine gespreizt und angewinkelt
+    resetPose(rig);
+    rig.root.rotation.x = -1.35;
+    rig.chest.rotation.x = 0.15;
+    rig.head.rotation.x = -0.5;
+    rig.thighL.rotation.set(-0.15, 0, -0.35);
+    rig.thighR.rotation.set(-0.15, 0, 0.35);
+    rig.shinL.rotation.x = -0.9;
+    rig.shinR.rotation.x = -0.9;
+    rig.upperArmL.rotation.set(0, 0, -1.6);
+    rig.upperArmR.rotation.set(0, 0, 1.6);
+    rig.foreArmL.rotation.set(0, 0, -0.9);
+    rig.foreArmR.rotation.set(0, 0, 0.9);
     return;
   }
   if (pose.mode === 'canopy') {
-    // hängt in den Gurten, Hände an den Steuerleinen
-    p.legL.rotation.set(0.25, 0, -0.05);
-    p.legR.rotation.set(0.25, 0, 0.05);
-    const pull = 2.9 - pose.brake * 0.9;
-    p.armL.rotation.set(0, 0, -pull);
-    p.armR.rotation.set(0, 0, pull);
+    // hängt im Gurtzeug, Hände an den Steuerleinen; Bremsen zieht sie herunter,
+    // beim Abfangen gehen die Beine zur Landung nach vorne
+    resetPose(rig);
+    const b = pose.brake;
+    rig.thighL.rotation.set(0.35 + b * 0.35, 0, -0.04);
+    rig.thighR.rotation.set(0.35 + b * 0.35, 0, 0.04);
+    rig.shinL.rotation.x = -0.35 - b * 0.2;
+    rig.shinR.rotation.x = -0.35 - b * 0.2;
+    const up = 2.75 - b * 1.6;
+    rig.upperArmL.rotation.set(0, 0, -up);
+    rig.upperArmR.rotation.set(0, 0, up);
+    rig.foreArmL.rotation.set(0, 0, -0.3 - b * 0.6);
+    rig.foreArmR.rotation.set(0, 0, 0.3 + b * 0.6);
+    rig.head.rotation.x = 0.25;
     return;
   }
-  // zu Fuß (oder an Bord stehend)
-  p.legL.rotation.set(legSwing, 0, 0);
-  p.legR.rotation.set(-legSwing, 0, 0);
-  p.armL.rotation.set(-legSwing * 0.8, 0, -0.08);
-  p.armR.rotation.set(legSwing * 0.8, 0, 0.08);
-  if (pose.crouch) {
-    // geduckt schleichen
-    body.rotation.x = -0.45;
-    body.position.y = -0.28;
-    p.legL.rotation.x += 0.6;
-    p.legR.rotation.x += 0.6;
-  }
+  animateGait(rig, { phase: pose.step, speed: pose.speed, gait: pose.gait, crouch: pose.crouch });
 }

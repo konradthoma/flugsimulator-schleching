@@ -4,6 +4,7 @@ import { EnemyBase, Tower } from '../world/enemybase';
 import { seededRandom } from '../util/noise';
 import { glowTexture } from '../world/nightlights';
 import { drapeMaterial } from '../world/mapfeatures';
+import { animateGait, buildHumanoid, Humanoid } from '../vehicles/humanoid';
 
 /** Was die Wachen vom Spieler wahrnehmen können */
 export interface PlayerSense {
@@ -35,7 +36,9 @@ type GuardState = 'patrol' | 'suspicious' | 'search' | 'chase' | 'return';
 
 interface Guard {
   model: THREE.Group;
-  legs: THREE.Object3D[];
+  rig: Humanoid;
+  /** aktuelle Gehgeschwindigkeit (m/s) für die Animation */
+  moveSpeed: number;
   icon: THREE.Sprite;
   torch: THREE.Mesh;
   pos: THREE.Vector3;
@@ -54,6 +57,8 @@ interface Guard {
   lostTime: number;
   searchTime: number;
   step: number;
+  /** eigener Takt fürs Umschauen */
+  phase: number;
   icons: string;
 }
 
@@ -70,6 +75,8 @@ const BEAM_RADIUS = 6;
 const BEAM_FOLLOW = 5;
 /** Ab diesem „Dunkel“-Wert sind Lampen und Scheinwerfer an */
 const LIGHTS_ON = 0.15;
+/** Lampe in der Hand (Modell-Koordinaten, Füße = 0) */
+const TORCH_POS = new THREE.Vector3(0.27, 1.42, -0.5);
 
 /** Wachen der feindlichen Basis: laufen Streife, sehen und hören, schlagen Alarm. */
 export class Guards {
@@ -154,11 +161,19 @@ export class Guards {
     this.reset();
   }
 
-  reset() {
+  /** Alle Wachen auf Anfang; shuffle = an zufälligen Stellen ihrer Wege beginnen */
+  reset(shuffle = false) {
     this.alarm = false;
     this.t = 0;
     for (const g of this.list) {
+      if (shuffle && g.route.length > 1) g.routeIdx = Math.floor(Math.random() * g.route.length);
       g.pos.copy(g.route[g.routeIdx % g.route.length]);
+      if (shuffle && g.route.length > 1) {
+        // irgendwo auf dem Wegstück davor
+        const prev = g.route[(g.routeIdx + g.route.length - 1) % g.route.length];
+        g.pos.lerp(prev, Math.random() * 0.9);
+      }
+      if (shuffle && g.tower) g.tower.phase = Math.random() * Math.PI * 2;
       g.state = 'patrol';
       g.sus = 0;
       g.wait = 1 + this.rand() * 3;
@@ -192,44 +207,39 @@ export class Guards {
   }
 
   private createGuard(route: THREE.Vector3[], scan: number[], tower: Tower | null, startIdx: number): Guard {
-    const m = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true });
-    const uniform = m('#6b6248');
-    const dark = m('#2a2a26');
     const model = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.66, 0.3), uniform);
-    body.position.y = 1.36;
-    model.add(body);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), m('#d6a585'));
-    head.position.y = 1.83;
-    model.add(head);
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.16, 0.12, 8), m('#7a2a24'));
-    cap.position.y = 1.95;
-    model.add(cap);
-    const legs: THREE.Object3D[] = [];
-    for (const x of [-0.12, 0.12]) {
-      const pivot = new THREE.Group();
-      pivot.position.set(x, 1.03, 0);
-      pivot.add(new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.0, 0.18).translate(0, -0.5, 0), uniform));
-      model.add(pivot);
-      legs.push(pivot);
-    }
-    for (const x of [-0.31, 0.31]) {
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.6, 0.12), uniform);
-      arm.position.set(x, 1.33, 0);
-      model.add(arm);
-    }
+    const rig = buildHumanoid({
+      uniform: '#6b6248',
+      gear: '#4a4434',
+      skin: '#d6a585',
+      boots: '#1c1d1f',
+      headwear: 'cap',
+      headwearColor: '#7a2a24',
+    });
+    const hip = new THREE.Group();
+    hip.position.y = 1.0;
+    hip.add(rig.root);
+    model.add(hip);
+    // Taschenlampe in der rechten Hand
+    const lampBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.035, 0.045, 0.2, 6).rotateX(Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: '#2a2a26', roughness: 0.6 }),
+    );
+    lampBody.position.set(0, -0.06, -0.06);
+    lampBody.rotation.x = -1.5;
+    rig.handR.add(lampBody);
     const torch = new THREE.Mesh(
       new THREE.ConeGeometry(Math.tan(TORCH_ANGLE) * TORCH_RANGE * 0.7, TORCH_RANGE * 0.7, 14, 1, true)
         .rotateX(Math.PI / 2)
         .translate(0, 0, -TORCH_RANGE * 0.35),
       new THREE.MeshBasicMaterial({ color: '#fff4cf', transparent: true, opacity: 0.06, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }),
     );
-    torch.position.set(0.3, 1.3, -0.2);
+    torch.position.set(TORCH_POS.x, TORCH_POS.y, TORCH_POS.z);
     torch.rotation.x = -0.1;
     torch.visible = false;
     // Lichtfleck am Boden: genau der Bereich, in dem die Wache dich sieht
     const pool = new THREE.Mesh(this.torchPoolGeometry(), this.torchPoolMat);
-    pool.position.set(-0.3, 0.12 - 1.3, 0.2);
+    pool.position.set(-TORCH_POS.x, 0.12 - TORCH_POS.y, -TORCH_POS.z);
     pool.rotation.x = 0.1;
     torch.add(pool);
     // heller Punkt der Taschenlampe: so sieht man die Wachen nachts von Weitem
@@ -238,9 +248,6 @@ export class Guards {
     bulb.position.set(0, 0, -0.1);
     torch.add(bulb);
     model.add(torch);
-    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.2, 6).rotateX(Math.PI / 2), dark);
-    lamp.position.set(0.3, 1.3, -0.2);
-    model.add(lamp);
     const icon = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.iconTex.q, transparent: true, depthWrite: false }));
     icon.scale.setScalar(1.3);
     icon.position.y = 2.7;
@@ -249,7 +256,8 @@ export class Guards {
     this.group.add(model);
     return {
       model,
-      legs,
+      rig,
+      moveSpeed: 0,
       icon,
       torch,
       pos: route[0].clone(),
@@ -267,6 +275,7 @@ export class Guards {
       lostTime: 0,
       searchTime: 0,
       step: 0,
+      phase: this.rand() * 10,
       icons: '',
     };
   }
@@ -292,6 +301,7 @@ export class Guards {
         }
       }
       if (before < 0.25 && g.sus >= 0.25) report.noticed = true;
+      g.moveSpeed = Math.max(0, g.moveSpeed - dt * 8);
       this.act(g, dt, player, seen);
       // erwischt?
       if (player.captureRadius > 0 && !g.tower && g.state === 'chase') {
@@ -499,7 +509,8 @@ export class Guards {
       g.pos.x += fx * step;
       g.pos.z += fz * step;
       this.base.collide(g.pos, 0.4);
-      g.step += step * 2.2;
+      g.step += step * 2.1;
+      g.moveSpeed = speed;
     }
     return false;
   }
@@ -514,9 +525,16 @@ export class Guards {
     if (!g.tower) g.pos.y = this.terrain.heightAt(g.pos.x, g.pos.z);
     g.model.position.copy(g.pos);
     g.model.rotation.y = g.heading;
-    const swing = Math.sin(g.step) * 0.5;
-    g.legs[0].rotation.x = swing;
-    g.legs[1].rotation.x = -swing;
+    // umschauen: beim Suchen weit, sonst nur ab und zu
+    const look = g.state === 'search' || g.state === 'suspicious' ? Math.sin(this.t * 1.7 + g.phase) * 0.6 : Math.sin(this.t * 0.5 + g.phase) * 0.25;
+    animateGait(g.rig, {
+      phase: g.step,
+      speed: g.moveSpeed,
+      gait: g.moveSpeed > 4 ? 'run' : 'walk',
+      crouch: false,
+      holdRight: !g.tower,
+      look,
+    });
   }
 
   private showIcon(g: Guard, night: number) {

@@ -13,6 +13,16 @@ export class TouchControls {
   private pressed = new Set<string>();
   private throttleFill?: HTMLDivElement;
   private actionBtn?: HTMLButtonElement;
+  /** Aktionsknopf wird gerade gehalten (Abfangen am Schirm) */
+  actionHeld = false;
+  /** Joystick wird berührt; stickTouch zählt jede neue Berührung */
+  stickActive = false;
+  stickTouch = 0;
+  /** Zu Fuß: Renn-Knopf gehalten, Ducken eingeschaltet */
+  runHeld = false;
+  duck = false;
+  private personBtns?: HTMLDivElement;
+  private slider?: HTMLDivElement;
 
   constructor() {
     TouchControls.preventZoom();
@@ -29,6 +39,10 @@ export class TouchControls {
       <div class="stick"><div class="knob"></div></div>
       <div class="throttle-slider"><div class="fill"></div><div class="mid"></div><span>Gas</span></div>
       <button class="action-btn" data-action="action" hidden>⬇</button>
+      <div class="person-btns" hidden>
+        <button class="run-btn">🏃<small>Rennen</small></button>
+        <button class="duck-btn">🧎<small>Ducken</small></button>
+      </div>
       <div class="buttons">
         <button data-action="release" class="extra" hidden>✂</button>
         <button data-action="drop" class="extra" hidden>💧</button>
@@ -45,6 +59,26 @@ export class TouchControls {
     this.setupThrottle(root.querySelector('.throttle-slider')!);
     this.throttleFill = root.querySelector('.fill')!;
     this.actionBtn = root.querySelector<HTMLButtonElement>('.action-btn')!;
+    this.slider = root.querySelector<HTMLDivElement>('.throttle-slider')!;
+    this.personBtns = root.querySelector<HTMLDivElement>('.person-btns')!;
+    const runBtn = root.querySelector<HTMLButtonElement>('.run-btn')!;
+    const duckBtn = root.querySelector<HTMLButtonElement>('.duck-btn')!;
+    runBtn.addEventListener('pointerdown', () => {
+      this.runHeld = true;
+      runBtn.classList.add('on');
+    });
+    for (const t of ['pointerup', 'pointercancel', 'pointerleave'])
+      runBtn.addEventListener(t, () => {
+        this.runHeld = false;
+        runBtn.classList.remove('on');
+      });
+    duckBtn.addEventListener('pointerdown', () => {
+      this.duck = !this.duck;
+      duckBtn.classList.toggle('on', this.duck);
+    });
+    const release = () => (this.actionHeld = false);
+    this.actionBtn.addEventListener('pointerdown', () => (this.actionHeld = true));
+    for (const t of ['pointerup', 'pointercancel', 'pointerleave']) this.actionBtn.addEventListener(t, release);
     root.querySelectorAll<HTMLButtonElement>('button').forEach((b) =>
       b.addEventListener('pointerdown', (e) => {
         e.preventDefault();
@@ -112,6 +146,8 @@ export class TouchControls {
     };
     stick.addEventListener('pointerdown', (e) => {
       active = e.pointerId;
+      this.stickActive = true;
+      this.stickTouch++;
       try { stick.setPointerCapture(e.pointerId); } catch { /* egal */ }
       move(e);
     });
@@ -119,6 +155,7 @@ export class TouchControls {
     const end = (e: PointerEvent) => {
       if (e.pointerId !== active) return;
       active = null;
+      this.stickActive = false;
       this.roll = this.pitch = 0;
       knob.style.transform = '';
     };
@@ -158,12 +195,39 @@ export class TouchControls {
     slider.querySelector('span')!.textContent = kind === 'heli' ? 'Rotor' : kind === 'glider' ? 'Klappen' : kind === 'person' ? 'Tempo' : 'Gas';
   }
 
-  /** Großer Aktionsknopf (springen, Schirm öffnen, einsteigen); null = ausblenden */
-  setAction(label: string | null) {
+  /** Großer Aktionsknopf (springen, Schirm öffnen, abfangen, einsteigen); null = ausblenden */
+  setAction(a: { icon: string; text: string } | null) {
     const b = this.actionBtn;
     if (!b) return;
-    if (b.hidden !== (label === null)) b.hidden = label === null;
-    if (label !== null && b.textContent !== label) b.textContent = label;
+    if (b.hidden !== (a === null)) b.hidden = a === null;
+    if (a === null) {
+      this.actionHeld = false;
+      return;
+    }
+    const html = `${a.icon}<small>${a.text}</small>`;
+    if (b.dataset.html !== html) {
+      b.dataset.html = html;
+      b.innerHTML = html;
+    }
+  }
+
+  /**
+   * Springer: zu Fuß Renn- und Duckknopf statt Tempo-Regler, in der Luft gar kein Regler.
+   * null = normales Fluggerät (Regler wie gewohnt).
+   */
+  setPersonMode(mode: 'foot' | 'air' | null) {
+    if (!this.slider || !this.personBtns) return;
+    const showSlider = mode === null;
+    if (this.slider.hidden === showSlider) this.slider.hidden = !showSlider;
+    const root = this.slider.parentElement!;
+    root.classList.toggle('person-air', mode === 'air');
+    root.classList.toggle('person-foot', mode === 'foot');
+    const showBtns = mode === 'foot';
+    if (this.personBtns.hidden === showBtns) this.personBtns.hidden = !showBtns;
+    if (mode === null && this.duck) {
+      this.duck = false;
+      this.personBtns.querySelector('.duck-btn')!.classList.remove('on');
+    }
   }
 
   /** Zusatzknöpfe nur zeigen, wenn sie gebraucht werden */
