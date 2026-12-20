@@ -10,7 +10,7 @@ import { isMajorRiver, isMajorRoad, RibbonBuilder, ribbonMaterial, RIVER_COLOR, 
 
 const TILE = 2000;
 /** Abstand der Baum-Kandidaten im Wald (m) */
-const TREE_SPACING = 24;
+const TREE_SPACING = 25; // teilt die Kachelgröße ohne Rest (sonst versetzte Reihen an den Kachelgrenzen)
 
 const enum BType {
   House = 0,

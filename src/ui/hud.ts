@@ -1,3 +1,4 @@
+import { fmt1 } from '../game/save';
 const $ = (id: string) => document.getElementById(id)!;
 
 const DIRECTIONS = ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'];
@@ -72,13 +73,13 @@ export class Hud {
     this.throttle.style.width = `${Math.round(d.throttle * 100)}%`;
     this.speed.style.color = d.stalled ? '#ff6b5b' : '';
     const vs = Math.round(d.verticalSpeed * 10) / 10;
-    this.vs.textContent = d.onGround ? 'am Boden' : `${vs > 0 ? '▲ ' : vs < 0 ? '▼ ' : ''}${Math.abs(vs).toFixed(1)} m/s`;
+    this.vs.textContent = d.onGround ? 'am Boden' : `${vs > 0 ? '▲ ' : vs < 0 ? '▼ ' : ''}${fmt1(Math.abs(vs))} m/s`;
     const f = this.fs;
     f.speed.textContent = this.speed.textContent;
     f.speed.style.color = this.speed.style.color;
     f.agl.textContent = this.agl.textContent;
     f.agl.style.color = this.agl.style.color;
-    f.vs.textContent = d.onGround ? '–' : `${vs > 0 ? '▲' : vs < 0 ? '▼' : ''}${Math.abs(vs).toFixed(1).replace('.', ',')}`;
+    f.vs.textContent = d.onGround ? '–' : `${vs > 0 ? '▲' : vs < 0 ? '▼' : ''}${fmt1(Math.abs(vs))}`;
     f.vs.style.color = !d.onGround && vs < -10 ? '#ff6b5b' : '';
     f.hdg.textContent = DIRECTIONS[Math.round(d.heading / 45) % 8];
     f.deg.textContent = `${Math.round(d.heading)}°`;
@@ -136,7 +137,7 @@ export class Hud {
     this.pointer.style.visibility = '';
     this.arrow.style.transform = `rotate(${relDeg - 90}deg)`;
     const updown = heightDiff > 40 ? ' ▲' : heightDiff < -40 ? ' ▼' : '';
-    this.dist.textContent = distance > 1000 ? `${(distance / 1000).toFixed(1)} km${updown}` : `${Math.round(distance)} m${updown}`;
+    this.dist.textContent = distance > 1000 ? `${fmt1(distance / 1000)} km${updown}` : `${Math.round(distance)} m${updown}`;
   }
 
   /** Kurz eingeblendeter Text, z. B. "+5". */

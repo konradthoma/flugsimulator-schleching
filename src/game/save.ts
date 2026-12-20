@@ -88,25 +88,75 @@ function defaults(): SaveData {
   };
 }
 
+// ---------- Prüfen beim Laden: ein kaputter oder veränderter Spielstand darf nichts kaputt machen ----------
+
+const num = (v: unknown, fallback: number, min = -Infinity, max = Infinity) =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+const str = (v: unknown, fallback: string, max = 40) => (typeof v === 'string' && v.length <= max ? v : fallback);
+const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
+const oneOf = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T => (allowed.includes(v as T) ? (v as T) : fallback);
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** Nur Einträge mit Zahlenwert übernehmen (Bestzeiten, Missionen) */
+function numberRecord(v: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (isObj(v)) for (const [k, x] of Object.entries(v)) if (typeof x === 'number' && Number.isFinite(x) && x >= 0) out[k] = x;
+  return out;
+}
+
+function scores(v: unknown): ScoreEntry[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .filter((e) => isObj(e) && typeof e.value === 'number' && Number.isFinite(e.value))
+    .slice(0, 5)
+    .map((e) => ({ value: e.value as number, vehicle: str(e.vehicle, '?'), date: str(e.date, '', 12) }));
+}
+
+const MODES: readonly GameMode[] = ['coins', 'race', 'missions', 'free', 'volcano'];
+const WEATHERS: readonly WeatherKind[] = ['sunny', 'cumulus', 'overcast', 'rain', 'snow', 'fog'];
+const LAUNCHES: readonly LaunchKind[] = ['winch', 'aerotow'];
+
+function sanitize(d: Record<string, unknown>, base: SaveData): SaveData {
+  const set = isObj(d.settings) ? d.settings : {};
+  const settings = { ...DEFAULT_SETTINGS };
+  for (const k of Object.keys(settings) as (keyof Settings)[]) settings[k] = bool(set[k], settings[k]);
+  const upgrades: Record<string, boolean> = {};
+  if (isObj(d.upgrades)) for (const [k, x] of Object.entries(d.upgrades)) if (typeof x === 'boolean') upgrades[k] = x;
+  const hs = isObj(d.highscores) ? d.highscores : {};
+  return {
+    coins: Math.round(num(d.coins, base.coins, 0, 1e9)),
+    plane: str(d.plane, base.plane),
+    mode: oneOf(d.mode, MODES, base.mode),
+    mission: str(d.mission, base.mission),
+    bestFlight: num(d.bestFlight, 0, 0),
+    bestTimes: numberRecord(d.bestTimes),
+    owned: Array.isArray(d.owned) ? d.owned.filter((x): x is string => typeof x === 'string') : base.owned,
+    upgrades,
+    missions: numberRecord(d.missions),
+    bestVolcano: num(d.bestVolcano, 0, 0),
+    highscores: { coins: scores(hs.coins), race: scores(hs.race), volcano: scores(hs.volcano) },
+    settings,
+    timeScale: [1, 1.5, 2, 3].includes(d.timeScale as number) ? (d.timeScale as number) : 1,
+    weather: oneOf(d.weather, WEATHERS, base.weather),
+    hour: num(d.hour, base.hour, 0, 23.99),
+    clockRuns: bool(d.clockRuns, base.clockRuns),
+    launch: oneOf(d.launch, LAUNCHES, base.launch),
+  };
+}
+
 export function loadSave(): SaveData {
   const base = defaults();
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const data = JSON.parse(raw);
-      const save: SaveData = {
-        ...base,
-        ...data,
-        settings: { ...DEFAULT_SETTINGS, ...data.settings },
-        bestTimes: { ...data.bestTimes },
-        upgrades: { ...data.upgrades },
-        missions: { ...data.missions },
-        highscores: { coins: data.highscores?.coins ?? [], race: data.highscores?.race ?? [], volcano: data.highscores?.volcano ?? [] },
-      };
+      if (!data || typeof data !== 'object') return base;
+      const save = sanitize(data, base);
       // früher gab es nur "Abendstimmung"
       if (data.hour === undefined && data.settings?.evening) save.hour = 19.8;
       // Spielstand von vor dem Hangar: das zuletzt geflogene Flugzeug darf man behalten
       if (!Array.isArray(data.owned)) save.owned = [...new Set(['piccolo', save.plane])];
+      if (!save.owned.includes('piccolo')) save.owned.unshift('piccolo');
       if (!save.owned.includes(save.plane)) save.plane = 'piccolo';
       return save;
     }
@@ -149,7 +199,13 @@ export function addHighscore(list: ScoreEntry[], value: number, vehicle: string,
 
 /** Zeit als "1:05.3" */
 export function formatTime(seconds: number): string {
+  if (!Number.isFinite(seconds)) return '–';
   const m = Math.floor(seconds / 60);
   const s = seconds - m * 60;
-  return `${m}:${s.toFixed(1).padStart(4, '0')}`;
+  return `${m}:${fmt1(s).padStart(4, '0')}`;
+}
+
+/** Zahl mit einer Nachkommastelle, deutsch mit Komma (1,5) */
+export function fmt1(v: number): string {
+  return v.toFixed(1).replace('.', ',');
 }

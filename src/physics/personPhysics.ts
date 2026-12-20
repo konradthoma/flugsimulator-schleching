@@ -61,6 +61,8 @@ export class PersonPhysics implements VehiclePhysics {
   blocked: ((x: number, z: number) => boolean) | null = null;
   private fwd = new THREE.Vector3();
   private tmpQ = new THREE.Quaternion();
+  private want = new THREE.Vector3();
+  private old = new THREE.Vector3();
 
   get cameraDistance() {
     return this.mode === 'aboard' ? 46 : this.mode === 'freefall' ? 9 : this.mode === 'canopy' ? 11 : 5.5;
@@ -225,7 +227,7 @@ export class PersonPhysics implements VehiclePhysics {
   }
 
   private updateFoot(dt: number, c: VehicleControls, ground: GroundFn, slope: GroundFn) {
-    const want = new THREE.Vector3();
+    const want = this.want.set(0, 0, 0);
     const st = this.steer;
     if (st) {
       // Handy: wenig Ausschlag = schleichen, ganz = gehen, Renn-Knopf = rennen
@@ -256,10 +258,17 @@ export class PersonPhysics implements VehiclePhysics {
     this.velocity.x += (want.x - this.velocity.x) * k;
     this.velocity.z += (want.z - this.velocity.z) * k;
     this.velocity.y = 0;
-    const old = this.position.clone();
-    this.position.x += this.velocity.x * dt;
-    this.position.z += this.velocity.z * dt;
-    this.collide?.(this.position, 0.45);
+    const old = this.old.copy(this.position);
+    // in kleinen Schritten bewegen und jedes Mal prüfen – sonst kann man bei wenigen Bildern
+    // pro Sekunde durch den dünnen Zaun „durchtunneln“
+    const dx = this.velocity.x * dt;
+    const dz = this.velocity.z * dt;
+    const parts = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.2));
+    for (let i = 0; i < parts; i++) {
+      this.position.x += dx / parts;
+      this.position.z += dz / parts;
+      this.collide?.(this.position, 0.45);
+    }
     // nicht ins Wasser und keine Felswand hoch
     if (this.blocked?.(this.position.x, this.position.z) || slope(this.position.x, this.position.z) > 0.9) {
       this.position.x = old.x;
