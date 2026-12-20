@@ -267,7 +267,7 @@ export class Missions {
     this.tooHighTime = 0;
     this.finished = false;
     this.hiker.visible = m.id === 'rettung';
-    for (const marker of this.markers) this.group.remove(marker);
+    this.clearMarkers();
     this.markers = m.steps.map((s) => this.buildMarker(s, m.maxAgl));
     this.group.add(...this.markers);
     this.refreshMarkers();
@@ -276,7 +276,19 @@ export class Missions {
   stop() {
     this.mission = null;
     this.hiker.visible = false;
-    for (const marker of this.markers) this.group.remove(marker);
+    this.clearMarkers();
+  }
+
+  /** Markierungen entfernen und ihren Grafikspeicher freigeben (sie werden bei jedem Start neu gebaut) */
+  private clearMarkers() {
+    for (const marker of this.markers) {
+      this.group.remove(marker);
+      marker.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        o.geometry.dispose();
+        (o.material as THREE.Material).dispose();
+      });
+    }
     this.markers = [];
   }
 

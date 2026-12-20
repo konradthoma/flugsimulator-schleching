@@ -62,6 +62,8 @@ export class FireMission {
     new THREE.MeshBasicMaterial({ color: '#ff5a14', transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
     new THREE.MeshBasicMaterial({ color: '#ffb02e', transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
   ];
+  /** Brandfleck: eine gemeinsame Form für alle Herde (wird beim Neustart nicht neu gebaut) */
+  private scorchGeo = new THREE.CircleGeometry(16, 12).rotateX(-Math.PI / 2);
   private scorchMat = new THREE.MeshBasicMaterial({ color: '#1b1612', transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
 
   // Wassertropfen, Rauch und Dampf als Punktwolken
@@ -200,7 +202,9 @@ export class FireMission {
   }
 
   get burning(): number {
-    return this.hotspots.filter((h) => h.burning).length;
+    let n = 0;
+    for (const h of this.hotspots) if (h.burning) n++;
+    return n;
   }
 
   private addHotspot(p: THREE.Vector3) {
@@ -213,7 +217,7 @@ export class FireMission {
     }
     const y = this.terrain.heightAt(p.x, p.z);
     flames.position.set(p.x, y + 2, p.z);
-    const scorch = new THREE.Mesh(new THREE.CircleGeometry(16, 12).rotateX(-Math.PI / 2), this.scorchMat);
+    const scorch = new THREE.Mesh(this.scorchGeo, this.scorchMat);
     scorch.position.set(p.x, y + 0.6, p.z);
     this.group.add(flames, scorch);
     this.hotspots.push({ pos: new THREE.Vector3(p.x, y, p.z), health: 1, burning: true, flames, scorch, phase: this.rand() * 10 });
@@ -255,6 +259,8 @@ export class FireMission {
   }
 
   private bucketOrVehicle = new THREE.Vector3();
+  private tmpFrom = new THREE.Vector3();
+  private tmpVel = new THREE.Vector3();
 
   /**
    * Ein Schritt. vel = Geschwindigkeit des Fluggeräts (m/s, Welt),
@@ -300,7 +306,10 @@ export class FireMission {
         if (filling) {
           this.tank = Math.min(1, this.tank + dt / 9);
           // Gischt hinter dem Rumpf
-          for (let k = 0; k < 3; k++) this.emitWater(pos.clone().add(new THREE.Vector3((this.rand() - 0.5) * 3, -0.8, 0)), new THREE.Vector3((this.rand() - 0.5) * 6, 3 + this.rand() * 5, (this.rand() - 0.5) * 6).addScaledVector(vel, 0.4), 2);
+          for (let k = 0; k < 3; k++) {
+            const from = this.tmpFrom.set((this.rand() - 0.5) * 3, -0.8, 0).add(pos);
+            this.emitWater(from, this.tmpVel.set((this.rand() - 0.5) * 6, 3 + this.rand() * 5, (this.rand() - 0.5) * 6).addScaledVector(vel, 0.4), 2);
+          }
         }
       }
       if (filling) {
@@ -315,11 +324,11 @@ export class FireMission {
       const capacity = this.heli ? 160 : 280;
       const perSecond = capacity / 1.6;
       const n = Math.round(perSecond * dt + this.rand() * 0.5);
-      const from = this.heli ? this.bucketPos.clone().setY(this.bucketPos.y - 0.8) : pos.clone().setY(pos.y - 1.4);
+      const from = this.heli ? this.tmpFrom.copy(this.bucketPos).setY(this.bucketPos.y - 0.8) : this.tmpFrom.copy(pos).setY(pos.y - 1.4);
       // aus großer Höhe zerstäubt das Wasser und verdunstet zum Teil
       const spread = 11 + Math.max(0, agl - 60) * 0.06;
       for (let k = 0; k < n; k++) {
-        const v = new THREE.Vector3((this.rand() - 0.5) * spread, -this.rand() * 2, (this.rand() - 0.5) * spread).addScaledVector(vel, this.heli ? 0.6 : 0.85);
+        const v = this.tmpVel.set((this.rand() - 0.5) * spread, -this.rand() * 2, (this.rand() - 0.5) * spread).addScaledVector(vel, this.heli ? 0.6 : 0.85);
         if (this.rand() < THREE.MathUtils.clamp((agl - 110) / 220, 0, 0.75)) continue;
         this.emitWater(from, v, 1);
       }
@@ -390,15 +399,24 @@ export class FireMission {
     const i = this.nextWater;
     this.nextWater = (this.nextWater + 1) % WATER_POOL;
     this.waterKind[i] = kind;
-    this.water.arr.set([from.x, from.y, from.z], i * 3);
-    this.waterVel.set([vel.x, vel.y, vel.z], i * 3);
+    const k = i * 3;
+    const arr = this.water.arr;
+    arr[k] = from.x;
+    arr[k + 1] = from.y;
+    arr[k + 2] = from.z;
+    this.waterVel[k] = vel.x;
+    this.waterVel[k + 1] = vel.y;
+    this.waterVel[k + 2] = vel.z;
   }
 
   private emitSteam(p: THREE.Vector3) {
     const i = this.nextSteam;
     this.nextSteam = (this.nextSteam + 1) % this.steamAge.length;
     this.steamAge[i] = 0;
-    this.steam.arr.set([p.x + (this.rand() - 0.5) * 20, p.y + 4, p.z + (this.rand() - 0.5) * 20], i * 3);
+    const arr = this.steam.arr;
+    arr[i * 3] = p.x + (this.rand() - 0.5) * 20;
+    arr[i * 3 + 1] = p.y + 4;
+    arr[i * 3 + 2] = p.z + (this.rand() - 0.5) * 20;
   }
 
   /** Flammen, Licht, Rauch und Dampf bewegen (läuft auch ohne aktiven Abwurf) */
@@ -419,13 +437,17 @@ export class FireMission {
     this.smokeTimer += dt * (3 + lit * 1.6);
     while (this.smokeTimer > 1) {
       this.smokeTimer -= 1;
-      const burning = this.hotspots.filter((h) => h.burning);
-      const h = burning[Math.floor(this.rand() * burning.length)];
+      // zufälligen brennenden Herd wählen (lit = Anzahl der brennenden)
+      let pick = Math.floor(this.rand() * lit);
+      const h = lit ? this.hotspots.find((s) => s.burning && pick-- === 0) : undefined;
       if (!h) break;
       const i = this.nextSmoke;
       this.nextSmoke = (this.nextSmoke + 1) % SMOKE_POOL;
       this.smokeAge[i] = 0;
-      this.smoke.arr.set([h.pos.x + (this.rand() - 0.5) * 10, h.pos.y + 15, h.pos.z + (this.rand() - 0.5) * 10], i * 3);
+      const arr = this.smoke.arr;
+      arr[i * 3] = h.pos.x + (this.rand() - 0.5) * 10;
+      arr[i * 3 + 1] = h.pos.y + 15;
+      arr[i * 3 + 2] = h.pos.z + (this.rand() - 0.5) * 10;
     }
     for (let i = 0; i < SMOKE_POOL; i++) {
       if (this.smokeAge[i] > 60) continue;

@@ -2,6 +2,22 @@ import { fmt1 } from '../util/format';
 import { compass8 } from '../util/geo';
 const $ = (id: string) => document.getElementById(id)!;
 
+/** Zuletzt geschriebene Werte je Element und Eigenschaft: ins DOM wird nur bei Änderung geschrieben */
+const written = new WeakMap<HTMLElement, Record<string, string>>();
+function changed(el: HTMLElement, key: string, value: string): boolean {
+  let last = written.get(el);
+  if (!last) written.set(el, (last = {}));
+  if (last[key] === value) return false;
+  last[key] = value;
+  return true;
+}
+function text(el: HTMLElement, value: string) {
+  if (changed(el, 'text', value)) el.textContent = value;
+}
+function style(el: HTMLElement, prop: 'color' | 'width' | 'visibility' | 'transform' | 'background', value: string) {
+  if (changed(el, prop, value)) el.style[prop] = value;
+}
+
 
 export interface HudData {
   speed: number; // m/s
@@ -65,24 +81,28 @@ export class Hud {
   }
 
   update(d: HudData) {
-    this.speed.textContent = String(Math.round(d.speed * 3.6));
-    this.alt.textContent = String(Math.round(d.altitude));
-    this.agl.textContent = String(Math.max(0, Math.round(d.aboveGround)));
-    this.agl.style.color = d.aboveGround < 100 ? '#ff6b5b' : '';
-    this.heading.textContent = `${compass8(d.heading)} ${Math.round(d.heading)}°`;
-    this.throttle.style.width = `${Math.round(d.throttle * 100)}%`;
-    this.speed.style.color = d.stalled ? '#ff6b5b' : '';
+    const speed = String(Math.round(d.speed * 3.6));
+    const speedColor = d.stalled ? '#ff6b5b' : '';
+    const agl = String(Math.max(0, Math.round(d.aboveGround)));
+    const aglColor = d.aboveGround < 100 ? '#ff6b5b' : '';
+    text(this.speed, speed);
+    style(this.speed, 'color', speedColor);
+    text(this.alt, String(Math.round(d.altitude)));
+    text(this.agl, agl);
+    style(this.agl, 'color', aglColor);
+    text(this.heading, `${compass8(d.heading)} ${Math.round(d.heading)}°`);
+    style(this.throttle, 'width', `${Math.round(d.throttle * 100)}%`);
     const vs = Math.round(d.verticalSpeed * 10) / 10;
-    this.vs.textContent = d.onGround ? 'am Boden' : `${vs > 0 ? '▲ ' : vs < 0 ? '▼ ' : ''}${fmt1(Math.abs(vs))} m/s`;
+    text(this.vs, d.onGround ? 'am Boden' : `${vs > 0 ? '▲ ' : vs < 0 ? '▼ ' : ''}${fmt1(Math.abs(vs))} m/s`);
     const f = this.fs;
-    f.speed.textContent = this.speed.textContent;
-    f.speed.style.color = this.speed.style.color;
-    f.agl.textContent = this.agl.textContent;
-    f.agl.style.color = this.agl.style.color;
-    f.vs.textContent = d.onGround ? '–' : `${vs > 0 ? '▲' : vs < 0 ? '▼' : ''}${fmt1(Math.abs(vs))}`;
-    f.vs.style.color = !d.onGround && vs < -10 ? '#ff6b5b' : '';
-    f.hdg.textContent = compass8(d.heading);
-    f.deg.textContent = `${Math.round(d.heading)}°`;
+    text(f.speed, speed);
+    style(f.speed, 'color', speedColor);
+    text(f.agl, agl);
+    style(f.agl, 'color', aglColor);
+    text(f.vs, d.onGround ? '–' : `${vs > 0 ? '▲' : vs < 0 ? '▼' : ''}${fmt1(Math.abs(vs))}`);
+    style(f.vs, 'color', !d.onGround && vs < -10 ? '#ff6b5b' : '');
+    text(f.hdg, compass8(d.heading));
+    text(f.deg, `${Math.round(d.heading)}°`);
   }
 
   /** Zeitraffer-Anzeige (nur sichtbar, wenn schneller als normal) */
@@ -123,21 +143,22 @@ export class Hud {
   }
 
   /** Warnung vor einem anderen Flugzeug (null = keine Warnung). */
-  setWarning(text: string | null) {
-    this.warning.textContent = text ?? '';
-    this.warning.style.visibility = text ? 'visible' : 'hidden';
+  setWarning(message: string | null) {
+    text(this.warning, message ?? '');
+    style(this.warning, 'visibility', message ? 'visible' : 'hidden');
   }
 
   /** Pfeil zum nächsten Ziel. relDeg: 0 = geradeaus, 90 = rechts. */
   setCoinPointer(relDeg: number | null, distance = 0, heightDiff = 0) {
     if (relDeg === null) {
-      this.pointer.style.visibility = 'hidden';
+      style(this.pointer, 'visibility', 'hidden');
       return;
     }
-    this.pointer.style.visibility = '';
-    this.arrow.style.transform = `rotate(${relDeg - 90}deg)`;
+    style(this.pointer, 'visibility', '');
+    // auf ein Zehntelgrad gerundet: feiner sieht man es nicht, und es wird seltener geschrieben
+    style(this.arrow, 'transform', `rotate(${Math.round((relDeg - 90) * 10) / 10}deg)`);
     const updown = heightDiff > 40 ? ' ▲' : heightDiff < -40 ? ' ▼' : '';
-    this.dist.textContent = distance > 1000 ? `${fmt1(distance / 1000)} km${updown}` : `${Math.round(distance)} m${updown}`;
+    text(this.dist, distance > 1000 ? `${fmt1(distance / 1000)} km${updown}` : `${Math.round(distance)} m${updown}`);
   }
 
   /** Kurz eingeblendeter Text, z. B. "+5". */
@@ -148,16 +169,19 @@ export class Hud {
     this.popupTimer = window.setTimeout(() => this.popupEl.classList.remove('show'), text.length > 6 ? 1200 : 350);
   }
 
+  private stealth = $('stealth');
+  private stealthBar = this.stealth.querySelector<HTMLElement>('i')!;
+  private stealthIcon = this.stealth.querySelector<HTMLElement>('span')!;
+
   /** Anzeige, wie sehr die Wachen gerade aufmerksam sind (null = ausblenden) */
   setStealth(level: number | null, alarm: boolean) {
-    const el = $('stealth');
-    el.hidden = level === null;
+    const el = this.stealth;
+    if (changed(el, 'hidden', String(level === null))) el.hidden = level === null;
     if (level === null) return;
-    el.classList.toggle('alarm', alarm);
-    const bar = el.querySelector<HTMLElement>('i')!;
-    bar.style.width = `${Math.round((alarm ? 1 : level) * 100)}%`;
-    bar.style.background = alarm || level > 0.6 ? '#ff4b3a' : level > 0.25 ? '#ffd23a' : '#7ad36b';
-    el.querySelector('span')!.textContent = alarm ? '🚨' : level > 0.6 ? '👁' : level > 0.25 ? '👀' : '🤫';
+    if (changed(el, 'alarm', String(alarm))) el.classList.toggle('alarm', alarm);
+    style(this.stealthBar, 'width', `${Math.round((alarm ? 1 : level) * 100)}%`);
+    style(this.stealthBar, 'background', alarm || level > 0.6 ? '#ff4b3a' : level > 0.25 ? '#ffd23a' : '#7ad36b');
+    text(this.stealthIcon, alarm ? '🚨' : level > 0.6 ? '👁' : level > 0.25 ? '👀' : '🤫');
   }
 
   /** Uhrzeit, Wetter und Wind */
@@ -166,12 +190,12 @@ export class Hud {
     if (el.textContent !== text) el.textContent = text;
   }
 
-  setPlace(text: string) {
-    this.place.textContent = text;
+  setPlace(name: string) {
+    text(this.place, name);
   }
 
-  setMessage(text: string) {
-    this.message.textContent = text;
+  setMessage(message: string) {
+    text(this.message, message);
   }
 
   toggleControls() {
@@ -179,9 +203,10 @@ export class Hud {
   }
 
   setOptions(invert: boolean, assist: boolean) {
-    const i = this.controls.querySelector('.opt-invert');
-    const a = this.controls.querySelector('.opt-assist');
-    if (i) i.textContent = invert ? 'an' : 'aus';
-    if (a) a.textContent = assist ? 'an' : 'aus';
+    // die Steuerungshilfe wird beim Fahrzeugwechsel neu geschrieben, daher die Elemente jedes Mal suchen
+    const i = this.controls.querySelector<HTMLElement>('.opt-invert');
+    const a = this.controls.querySelector<HTMLElement>('.opt-assist');
+    if (i) text(i, invert ? 'an' : 'aus');
+    if (a) text(a, assist ? 'an' : 'aus');
   }
 }

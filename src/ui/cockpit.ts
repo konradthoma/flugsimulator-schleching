@@ -49,6 +49,17 @@ export class Cockpit {
   private marginLeft = 0;
   private marginRight = 0;
   private touch: boolean;
+  /**
+   * Vorgezeichneter Hintergrund des Bretts (Fläche, Ringe, Skalen, Beschriftung).
+   * Pro Bild werden nur noch die beweglichen Teile darübergezeichnet.
+   */
+  private bg = document.createElement('canvas');
+  private bgKey = '';
+  /** true, während der Hintergrund gezeichnet wird; die Instrumente zeichnen dann nur ihre festen Teile */
+  private drawingBg = false;
+  /** Kompassrose als fertiges Bild (wird nur gedreht) */
+  private rose = document.createElement('canvas');
+  private roseKey = '';
 
   constructor(touch: boolean) {
     this.frame = document.createElement('canvas');
@@ -235,21 +246,16 @@ export class Cockpit {
       this.yawString.style.transform = `translateX(-50%) rotate(${angle}deg)`;
     }
 
-    const g = this.g;
     const W = this.width;
     const ph = this.panelHeight;
-    g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    // Brett
-    const grad = g.createLinearGradient(0, 0, 0, ph);
     const dim = 1 - d.night * 0.55;
-    grad.addColorStop(0, shade('#3a3e43', dim));
-    grad.addColorStop(1, shade('#26292d', dim));
-    g.fillStyle = grad;
-    g.fillRect(0, 0, W, ph);
+    const top = shade('#3a3e43', dim);
+    const bottom = shade('#26292d', dim);
 
     const gauges: ((x: number, y: number, r: number) => void)[] = [];
     const vsRange = d.kind === 'glider' ? 5 : 10;
-    if (this.portrait) {
+    const portrait = this.portrait;
+    if (portrait) {
       // nur die wichtigsten Instrumente, dafür groß genug zum Ablesen
       gauges.push((x, y, r) => this.airspeed(x, y, r, d));
       if (d.kind === 'glider') gauges.push((x, y, r) => this.vario(x, y, r, d.verticalSpeed, vsRange, true));
@@ -257,11 +263,65 @@ export class Cockpit {
       gauges.push((x, y, r) => this.altimeter(x, y, r, d.altitude));
       if (d.kind !== 'glider') gauges.push((x, y, r) => this.vario(x, y, r, d.verticalSpeed, vsRange, false));
       if (d.tank !== null) gauges.push((x, y, r) => this.tankGauge(x, y, r, d.tank!));
+    } else {
+      gauges.push((x, y, r) => this.airspeed(x, y, r, d));
+      if (d.kind === 'glider') gauges.push((x, y, r) => this.vario(x, y, r, d.verticalSpeed, vsRange, true));
+      gauges.push((x, y, r) => this.attitude(x, y, r, d));
+      gauges.push((x, y, r) => this.altimeter(x, y, r, d.altitude));
+      if (d.kind !== 'glider') gauges.push((x, y, r) => this.vario(x, y, r, d.verticalSpeed, vsRange, false));
+      gauges.push((x, y, r) => this.compass(x, y, r, d.heading));
+      gauges.push((x, y, r) => this.turnSlip(x, y, r, d));
+      if (d.tank !== null) gauges.push((x, y, r) => this.tankGauge(x, y, r, d.tank!));
+      else if (d.kind === 'glider') gauges.push((x, y, r) => this.lever(x, y, r, d.throttle, 'Bremsklappen'));
+      else gauges.push((x, y, r) => this.engine(x, y, r, d));
+    }
+
+    // Lage der Instrumente
+    let r: number;
+    const at: [number, number][] = [];
+    if (portrait) {
       const rh = this.rowHeight;
       const spacing = (W - 12) / gauges.length;
-      const r = Math.min(rh * 0.42, spacing * 0.45);
-      gauges.forEach((draw, i) => draw(6 + spacing * (i + 0.5), rh * 0.52, r));
+      r = Math.min(rh * 0.42, spacing * 0.45);
+      gauges.forEach((_, i) => at.push([6 + spacing * (i + 0.5), rh * 0.52]));
+    } else {
+      const left = this.marginLeft;
+      const avail = W - left - this.marginRight;
+      const n = gauges.length;
+      r = Math.max(26, Math.min(ph * 0.4, (avail / n) * 0.45));
+      const spacing = avail / n;
+      gauges.forEach((_, i) => at.push([left + spacing * (i + 0.5), ph * 0.5 + 4]));
+    }
+
+    // Hintergrund nur neu zeichnen, wenn sich etwas daran ändert
+    const key = [this.panel.width, this.panel.height, this.dpr, d.kind, portrait, d.tank !== null, d.maxSpeed, d.stallSpeed, top, bottom].join('|');
+    if (key !== this.bgKey) {
+      this.bgKey = key;
+      this.bg.width = this.panel.width;
+      this.bg.height = this.panel.height;
+      const panelCtx = this.g;
+      this.g = this.bg.getContext('2d')!;
+      this.drawingBg = true;
+      this.g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      const grad = this.g.createLinearGradient(0, 0, 0, ph);
+      grad.addColorStop(0, top);
+      grad.addColorStop(1, bottom);
+      this.g.fillStyle = grad;
+      this.g.fillRect(0, 0, W, ph);
+      gauges.forEach((draw, i) => draw(at[i][0], at[i][1], r));
+      this.drawingBg = false;
+      this.g = panelCtx;
+    }
+
+    const g = this.g;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(this.bg, 0, 0);
+    g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    gauges.forEach((draw, i) => draw(at[i][0], at[i][1], r));
+
+    if (portrait) {
       // Höhe über Grund und Uhr klein zwischen Joystick und Gasregler
+      const rh = this.rowHeight;
       g.textAlign = 'center';
       g.fillStyle = d.agl < 100 && !d.onGround ? '#ff6b5b' : 'rgba(243,239,226,.9)';
       g.font = '700 15px system-ui, sans-serif';
@@ -271,29 +331,11 @@ export class Cockpit {
       g.fillText(`🕐 ${d.clock}`, W / 2, rh + 42);
       return;
     }
-    gauges.push((x, y, r) => this.airspeed(x, y, r, d));
-    if (d.kind === 'glider') gauges.push((x, y, r) => this.vario(x, y, r, d.verticalSpeed, vsRange, true));
-    gauges.push((x, y, r) => this.attitude(x, y, r, d));
-    gauges.push((x, y, r) => this.altimeter(x, y, r, d.altitude));
-    if (d.kind !== 'glider') gauges.push((x, y, r) => this.vario(x, y, r, d.verticalSpeed, vsRange, false));
-    gauges.push((x, y, r) => this.compass(x, y, r, d.heading));
-    gauges.push((x, y, r) => this.turnSlip(x, y, r, d));
-    if (d.tank !== null) gauges.push((x, y, r) => this.tankGauge(x, y, r, d.tank!));
-    else if (d.kind === 'glider') gauges.push((x, y, r) => this.lever(x, y, r, d.throttle, 'Bremsklappen'));
-    else gauges.push((x, y, r) => this.engine(x, y, r, d));
-
-    const left = this.marginLeft;
-    const avail = W - left - this.marginRight;
-    const n = gauges.length;
-    const r = Math.max(26, Math.min(ph * 0.4, (avail / n) * 0.45));
-    const spacing = avail / n;
-    gauges.forEach((draw, i) => draw(left + spacing * (i + 0.5), ph * 0.5 + 4, r));
-
     // Uhr oben links auf dem Brett
     g.fillStyle = 'rgba(243,239,226,.8)';
     g.font = `600 ${Math.round(Math.max(11, r * 0.22))}px system-ui, sans-serif`;
     g.textAlign = 'left';
-    g.fillText(`🕐 ${d.clock}`, left + 8, 16);
+    g.fillText(`🕐 ${d.clock}`, this.marginLeft + 8, 16);
   }
 
   // ---------- einzelne Instrumente ----------
@@ -370,11 +412,16 @@ export class Cockpit {
 
   /** Fahrtmesser (km/h) mit grünem, gelbem Bereich und rotem Strich */
   private airspeed(x: number, y: number, r: number, d: CockpitData) {
-    this.bezel(x, y, r, 'km/h');
     const max = Math.ceil((d.maxSpeed * 3.6 * 1.15) / 50) * 50;
     const a0 = -Math.PI * 0.8;
     const a1 = Math.PI * 0.8;
     const ang = (kmh: number) => a0 + (a1 - a0) * Math.min(1, Math.max(0, kmh / max));
+    if (!this.drawingBg) {
+      this.needle(x, y, r, ang(d.speed * 3.6));
+      if (d.stalled) this.warnLamp(x, y + r * 0.3, r, 'ABRISS');
+      return;
+    }
+    this.bezel(x, y, r, 'km/h');
     const stall = d.stallSpeed * 3.6;
     const vmax = d.maxSpeed * 3.6;
     this.arc(x, y, r * 0.9, ang(stall * 0.9), ang(vmax * 0.72), '#2fbf4a', r * 0.07);
@@ -382,21 +429,22 @@ export class Cockpit {
     this.arc(x, y, r * 0.9, ang(vmax) - 0.02, ang(vmax) + 0.02, '#e0362b', r * 0.14);
     const step = max > 600 ? 100 : 50;
     this.ticks(x, y, r, a0, a1, max / (step / 5), 5, (i) => String((i * step) / 5));
-    this.needle(x, y, r, ang(d.speed * 3.6));
-    if (d.stalled) this.warnLamp(x, y + r * 0.3, r, 'ABRISS');
   }
 
   /** Variometer bzw. Steigmesser (m/s); beim Segler mit Mittelwert */
   private vario(x: number, y: number, r: number, vs: number, range: number, glider: boolean) {
-    this.bezel(x, y, r, '');
     const zero = -Math.PI / 2;
     const span = Math.PI * 0.72;
     const ang = (v: number) => zero + (Math.max(-range, Math.min(range, v)) / range) * span;
-    if (glider) {
-      this.arc(x, y, r * 0.9, zero, ang(range), '#2fbf4a', r * 0.05);
-      this.arc(x, y, r * 0.9, ang(-range), zero, '#e0362b', r * 0.05);
+    if (this.drawingBg) {
+      this.bezel(x, y, r, '');
+      if (glider) {
+        this.arc(x, y, r * 0.9, zero, ang(range), '#2fbf4a', r * 0.05);
+        this.arc(x, y, r * 0.9, ang(-range), zero, '#e0362b', r * 0.05);
+      }
+      this.ticks(x, y, r, ang(-range), ang(range), range * 2, glider ? 1 : 2, (i) => String(Math.abs(i - range)));
+      return;
     }
-    this.ticks(x, y, r, ang(-range), ang(range), range * 2, glider ? 1 : 2, (i) => String(Math.abs(i - range)));
     if (glider) {
       // kleiner Mittelwertanzeiger
       this.needle(x, y, r, ang(this.average), 0.6, 0.09, '#ff9b2f');
@@ -418,7 +466,7 @@ export class Cockpit {
   /** Künstlicher Horizont */
   private attitude(x: number, y: number, r: number, d: CockpitData) {
     const g = this.g;
-    this.bezel(x, y, r, '');
+    if (this.drawingBg) return this.bezel(x, y, r, '');
     g.save();
     g.beginPath();
     g.arc(x, y, r * 0.95, 0, TAU);
@@ -492,8 +540,11 @@ export class Cockpit {
   /** Höhenmesser: großer Zeiger 100er, kleiner 1000er, dazu Ziffern */
   private altimeter(x: number, y: number, r: number, alt: number) {
     const g = this.g;
-    this.bezel(x, y, r, 'Höhe m');
-    this.ticks(x, y, r, 0, TAU, 50, 5, (i) => (i < 50 ? String(i / 5) : ''));
+    if (this.drawingBg) {
+      this.bezel(x, y, r, 'Höhe m');
+      this.ticks(x, y, r, 0, TAU, 50, 5, (i) => (i < 50 ? String(i / 5) : ''));
+      return;
+    }
     g.fillStyle = '#000';
     g.fillRect(x - r * 0.36, y + r * 0.18, r * 0.72, r * 0.26);
     g.fillStyle = CREAM;
@@ -507,10 +558,43 @@ export class Cockpit {
   /** Kompass: drehende Rose, oben die Markierung */
   private compass(x: number, y: number, r: number, heading: number) {
     const g = this.g;
-    this.bezel(x, y, r, '');
+    if (this.drawingBg) return this.bezel(x, y, r, '');
+    // Rose einmal als Bild zeichnen, danach nur noch drehen
+    const size = Math.ceil(r * 2 * this.dpr) + 4;
+    const roseKey = `${r}|${this.dpr}`;
+    if (roseKey !== this.roseKey) {
+      this.roseKey = roseKey;
+      this.rose.width = this.rose.height = size;
+      this.drawRose(this.rose.getContext('2d')!, size / 2, r);
+    }
     g.save();
     g.translate(x, y);
     g.rotate((-heading * Math.PI) / 180);
+    g.drawImage(this.rose, -size / 2 / this.dpr, -size / 2 / this.dpr, size / this.dpr, size / this.dpr);
+    g.restore();
+    g.textBaseline = 'alphabetic';
+    g.fillStyle = '#ffb020';
+    g.beginPath();
+    g.moveTo(x, y - r * 0.98);
+    g.lineTo(x - r * 0.08, y - r * 0.8);
+    g.lineTo(x + r * 0.08, y - r * 0.8);
+    g.fill();
+    // kleines Flugzeug in der Mitte
+    g.strokeStyle = '#ffb020';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(x, y - r * 0.25);
+    g.lineTo(x, y + r * 0.2);
+    g.moveTo(x - r * 0.2, y - r * 0.05);
+    g.lineTo(x + r * 0.2, y - r * 0.05);
+    g.moveTo(x - r * 0.08, y + r * 0.18);
+    g.lineTo(x + r * 0.08, y + r * 0.18);
+    g.stroke();
+  }
+
+  /** Striche und Beschriftung der Kompassrose (Norden oben) in ein eigenes Bild */
+  private drawRose(g: CanvasRenderingContext2D, c: number, r: number) {
+    g.setTransform(this.dpr, 0, 0, this.dpr, c, c);
     g.strokeStyle = CREAM;
     g.fillStyle = CREAM;
     g.textAlign = 'center';
@@ -534,40 +618,24 @@ export class Cockpit {
         g.restore();
       }
     }
-    g.restore();
-    g.textBaseline = 'alphabetic';
-    g.fillStyle = '#ffb020';
-    g.beginPath();
-    g.moveTo(x, y - r * 0.98);
-    g.lineTo(x - r * 0.08, y - r * 0.8);
-    g.lineTo(x + r * 0.08, y - r * 0.8);
-    g.fill();
-    // kleines Flugzeug in der Mitte
-    g.strokeStyle = '#ffb020';
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(x, y - r * 0.25);
-    g.lineTo(x, y + r * 0.2);
-    g.moveTo(x - r * 0.2, y - r * 0.05);
-    g.lineTo(x + r * 0.2, y - r * 0.05);
-    g.moveTo(x - r * 0.08, y + r * 0.18);
-    g.lineTo(x + r * 0.08, y + r * 0.18);
-    g.stroke();
   }
 
   /** Wendezeiger mit Libelle (Kugel): Kugel in der Mitte = sauber geflogen */
   private turnSlip(x: number, y: number, r: number, d: CockpitData) {
     const g = this.g;
-    this.bezel(x, y, r, 'Kurve');
-    // Markierungen für Standardkurve (3°/s)
-    g.strokeStyle = CREAM;
-    g.lineWidth = 2;
-    for (const s of [-1, 1]) {
-      const a = s * 0.35;
-      g.beginPath();
-      g.moveTo(x + Math.cos(a) * r * 0.62 * s, y + Math.sin(a) * r * 0.62 * s - r * 0.05);
-      g.lineTo(x + Math.cos(a) * r * 0.85 * s, y + Math.sin(a) * r * 0.85 * s - r * 0.05);
-      g.stroke();
+    if (this.drawingBg) {
+      this.bezel(x, y, r, 'Kurve');
+      // Markierungen für Standardkurve (3°/s)
+      g.strokeStyle = CREAM;
+      g.lineWidth = 2;
+      for (const s of [-1, 1]) {
+        const a = s * 0.35;
+        g.beginPath();
+        g.moveTo(x + Math.cos(a) * r * 0.62 * s, y + Math.sin(a) * r * 0.62 * s - r * 0.05);
+        g.lineTo(x + Math.cos(a) * r * 0.85 * s, y + Math.sin(a) * r * 0.85 * s - r * 0.05);
+        g.stroke();
+      }
+      return;
     }
     g.save();
     g.translate(x, y - r * 0.05);
@@ -609,23 +677,28 @@ export class Cockpit {
   /** Drehzahlmesser bzw. Rotorleistung */
   private engine(x: number, y: number, r: number, d: CockpitData) {
     const heli = d.kind === 'heli';
-    this.bezel(x, y, r, heli ? 'Rotor %' : 'U/min ×100');
     const a0 = -Math.PI * 0.75;
     const a1 = Math.PI * 0.75;
-    if (heli) {
-      this.ticks(x, y, r, a0, a1, 10, 2, (i) => String(i * 10));
-      this.needle(x, y, r, a0 + (a1 - a0) * d.throttle);
-    } else {
+    if (this.drawingBg) {
+      this.bezel(x, y, r, heli ? 'Rotor %' : 'U/min ×100');
+      if (heli) this.ticks(x, y, r, a0, a1, 10, 2, (i) => String(i * 10));
+      else {
+        this.arc(x, y, r * 0.9, a0 + (a1 - a0) * (2100 / 3000), a0 + (a1 - a0) * (2700 / 3000), '#2fbf4a', r * 0.06);
+        this.arc(x, y, r * 0.9, a0 + (a1 - a0) * 0.9 - 0.02, a0 + (a1 - a0) * 0.9 + 0.02, '#e0362b', r * 0.12);
+        this.ticks(x, y, r, a0, a1, 30, 5, (i) => String(i));
+      }
+      return;
+    }
+    if (heli) this.needle(x, y, r, a0 + (a1 - a0) * d.throttle);
+    else {
       const rpm = 700 + d.throttle * 1900 + d.speed * 4;
-      this.arc(x, y, r * 0.9, a0 + (a1 - a0) * (2100 / 3000), a0 + (a1 - a0) * (2700 / 3000), '#2fbf4a', r * 0.06);
-      this.arc(x, y, r * 0.9, a0 + (a1 - a0) * 0.9 - 0.02, a0 + (a1 - a0) * 0.9 + 0.02, '#e0362b', r * 0.12);
-      this.ticks(x, y, r, a0, a1, 30, 5, (i) => String(i));
       this.needle(x, y, r, a0 + (a1 - a0) * Math.min(1, rpm / 3000));
     }
   }
 
   /** Stellung der Bremsklappen als Hebel */
   private lever(x: number, y: number, r: number, value: number, label: string) {
+    if (this.drawingBg) return;
     const g = this.g;
     g.fillStyle = '#16191c';
     g.fillRect(x - r * 0.3, y - r * 0.9, r * 0.6, r * 1.7);
@@ -644,7 +717,7 @@ export class Cockpit {
   /** Löschwassertank */
   private tankGauge(x: number, y: number, r: number, tank: number) {
     const g = this.g;
-    this.bezel(x, y, r, 'Wasser');
+    if (this.drawingBg) return this.bezel(x, y, r, 'Wasser');
     const a0 = -Math.PI * 0.7;
     const a1 = Math.PI * 0.7;
     this.arc(x, y, r * 0.9, a0, a0 + (a1 - a0) * tank, '#3fa9ff', r * 0.12);

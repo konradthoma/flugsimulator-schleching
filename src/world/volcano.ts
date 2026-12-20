@@ -44,6 +44,9 @@ const LAVA_HOT = new THREE.Color('#ffe27a');
 const LAVA_ORANGE = new THREE.Color('#ff6a1c');
 const LAVA_RED = new THREE.Color('#8f1c0a');
 const LAVA_CRUST = new THREE.Color('#2f2320');
+const SMOKE_GLOW = new THREE.Color('#ff7a2a');
+const SMOKE_DARK = new THREE.Color('#3a302c');
+const SMOKE_LIGHT = new THREE.Color('#9a928c');
 
 /**
  * Die Hochplatte als ausbrechender Vulkan: Krater mit Lavasee, Lavaströme, die den
@@ -79,6 +82,7 @@ export class Volcano {
   private q = new THREE.Quaternion();
   private s = new THREE.Vector3();
   private c = new THREE.Color();
+  private euler = new THREE.Euler();
 
   constructor(private terrain: Terrain) {
     this.crater = highestNear(terrain, PEAK.x, PEAK.z, 350, 10);
@@ -481,13 +485,13 @@ export class Volcano {
       p.size += p.grow * dt;
       const fade = Math.min(1, (p.life - p.age) / 6);
       const s = p.size * (0.4 + Math.min(1, p.age / 1.5) * 0.6) * fade;
-      this.q.setFromEuler(new THREE.Euler(k * 0.7, k * 1.3 + p.age * 0.05, 0));
+      this.q.setFromEuler(this.euler.set(k * 0.7, k * 1.3 + p.age * 0.05, 0));
       this.m.compose(p.pos, this.q, this.s.set(s, s * 0.8, s));
       mesh.setMatrixAt(n, this.m);
       // erst glühend, dann dunkel, oben heller grau
       const c = this.c;
-      if (p.age < 2.5) c.set('#ff7a2a').lerp(new THREE.Color('#3a302c'), p.age / 2.5);
-      else c.set('#3a302c').lerp(new THREE.Color('#9a928c'), Math.min(1, h / 2200));
+      if (p.age < 2.5) c.copy(SMOKE_GLOW).lerp(SMOKE_DARK, p.age / 2.5);
+      else c.copy(SMOKE_DARK).lerp(SMOKE_LIGHT, Math.min(1, h / 2200));
       mesh.setColorAt(n++, c);
     }
     mesh.count = n;

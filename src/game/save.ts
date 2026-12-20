@@ -166,15 +166,35 @@ export function loadSave(): SaveData {
   return base;
 }
 
+/** Spielstand, der noch geschrieben werden muss (gebündelt: höchstens einmal pro Sekunde) */
+let pending: SaveData | null = null;
+let timer = 0;
+
+/** Spielstand speichern – passiert gebündelt spätestens nach 1 s und beim Verlassen der Seite */
 export function writeSave(data: SaveData) {
+  pending = data;
+  if (!timer) timer = window.setTimeout(flushSave, 1000);
+}
+
+/** Noch offenen Spielstand sofort schreiben */
+export function flushSave() {
+  window.clearTimeout(timer);
+  timer = 0;
+  if (!pending) return;
+  const data = pending;
+  pending = null;
   try {
     localStorage.setItem(KEY, JSON.stringify(data));
   } catch {
     // ignorieren
   }
 }
+window.addEventListener('pagehide', flushSave);
 
 export function resetSave(): SaveData {
+  pending = null;
+  window.clearTimeout(timer);
+  timer = 0;
   try {
     localStorage.removeItem(KEY);
   } catch {

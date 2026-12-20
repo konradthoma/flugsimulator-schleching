@@ -28,6 +28,8 @@ const BEACON_HEIGHT = 900;
  * - Blaue Münzen (5 Punkte) liegen an schwierigen Stellen: dicht über Gipfeln und Graten.
  * Über jeder Gruppe steht eine leuchtende Lichtsäule, die man von Weitem sieht.
  */
+const NO_COINS: readonly Coin[] = [];
+
 export class CoinField {
   readonly coins: Coin[] = [];
   readonly group = new THREE.Group();
@@ -80,8 +82,11 @@ export class CoinField {
     this.goldBeacons.visible = this.blueBeacons.visible = v;
   }
 
+  /** Noch nicht eingesammelte Münzen (mitgezählt statt jedes Mal alle durchzugehen) */
+  private left = 0;
+
   get remaining() {
-    return this.coins.filter((c) => !c.collected).length;
+    return this.left;
   }
 
   reset() {
@@ -89,6 +94,7 @@ export class CoinField {
       c.collected = false;
       c.popTime = 0;
     }
+    this.left = this.coins.length;
   }
 
   private placeCoins() {
@@ -144,6 +150,7 @@ export class CoinField {
   private makeCoin(position: THREE.Vector3, value: number): Coin {
     const coin: Coin = { position, value, collected: false, popTime: 0 };
     this.coins.push(coin);
+    this.left++;
     (value === BLUE_VALUE ? this.blueCoins : this.goldCoins).push(coin);
     return coin;
   }
@@ -156,8 +163,8 @@ export class CoinField {
    * Prüft, ob das Flugzeug auf dem Weg von `from` nach `to` Münzen berührt hat.
    * (Strecke statt Punkt, damit auch schnelle Jets keine Münze "überspringen".)
    */
-  collect(from: THREE.Vector3, to: THREE.Vector3, radius: number): Coin[] {
-    const hits: Coin[] = [];
+  collect(from: THREE.Vector3, to: THREE.Vector3, radius: number): readonly Coin[] {
+    let hits: Coin[] | null = null;
     this.seg.subVectors(to, from);
     const len2 = this.seg.lengthSq();
     for (const c of this.coins) {
@@ -166,10 +173,11 @@ export class CoinField {
       this.closest.copy(from).addScaledVector(this.seg, tt);
       if (this.closest.distanceToSquared(c.position) < radius * radius) {
         c.collected = true;
-        hits.push(c);
+        this.left--;
+        (hits ??= []).push(c);
       }
     }
-    return hits;
+    return hits ?? NO_COINS;
   }
 
   /** Die nächste noch nicht eingesammelte Münze. */
