@@ -103,7 +103,8 @@ export class PlanePhysics implements VehiclePhysics {
     const lift = THREE.MathUtils.clamp((this.speed - s.stallSpeed * 0.6) / (s.stallSpeed * 0.4), 0, 1);
     this.stalled = !this.onGround && lift < 1;
     if (this.onGround) this.sinkSpeed = 0;
-    else if (this.stalled) this.sinkSpeed += G * (1 - lift) * dt;
+    // wie beim Segler begrenzt (sonst wächst das Sinken im Abriss endlos)
+    else if (this.stalled) this.sinkSpeed = Math.min(25, this.sinkSpeed + G * (1 - lift) * dt);
     else this.sinkSpeed = Math.max(0, this.sinkSpeed - 15 * dt);
 
     const effect = THREE.MathUtils.clamp(this.speed / s.stallSpeed, 0.25, 1); // Ruder wirken nur mit Fahrtwind

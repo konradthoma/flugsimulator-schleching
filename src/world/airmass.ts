@@ -152,6 +152,8 @@ export class AirMass {
   update(dt: number, around: THREE.Vector3, cloudColor: THREE.Color) {
     this.t += dt;
     this.updateWind();
+    // vor dem ersten setConditions gibt es noch kein Wetter
+    if (!this.weather) return;
     this.cloudMat.color.copy(cloudColor);
     for (let i = 0; i < this.thermals.length; i++) {
       const th = this.thermals[i];

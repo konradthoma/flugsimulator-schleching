@@ -260,7 +260,8 @@ export class FireMission {
    */
   update(dt: number, pos: THREE.Vector3, vel: THREE.Vector3, onGround: boolean, agl: number, drop: boolean, wind: THREE.Vector3): FireEvent | null {
     if (!this.active) return null;
-    let event: FireEvent | null = null;
+    // mehrere Meldungen im selben Schritt (z. B. Tank voll und gelöscht) gehen nicht verloren
+    const texts: string[] = [];
     if (!this.finished) this.elapsed += dt;
     const t = this.terrain;
     const speed = vel.length();
@@ -302,7 +303,7 @@ export class FireMission {
       }
       if (filling) {
         this.lastFill = 0.4;
-        if (this.tank >= 1) event = { type: 'step', text: 'Tank voll! 💧' };
+        if (this.tank >= 1) texts.push('Tank voll! 💧');
       }
     }
 
@@ -350,7 +351,7 @@ export class FireMission {
                 h.burning = false;
                 h.flames.visible = false;
                 for (let s = 0; s < 6; s++) this.emitSteam(h.pos);
-                event = { type: 'step', text: this.burning === 0 ? 'Gelöscht! 🎉' : `Brandherd gelöscht! Noch ${this.burning}` };
+                texts.push(this.burning === 0 ? 'Gelöscht! 🎉' : `Brandherd gelöscht! Noch ${this.burning}`);
               }
             }
           }
@@ -368,7 +369,7 @@ export class FireMission {
       if (this.spreadTimer > SPREAD_EVERY && burning > 0) {
         this.spreadTimer = 0;
         this.spread();
-        event = { type: 'step', text: '⚠ Das Feuer breitet sich aus!' };
+        texts.push('⚠ Das Feuer breitet sich aus!');
       }
       if (this.burning >= MAX_FIRES) {
         this.finished = true;
@@ -380,7 +381,7 @@ export class FireMission {
       }
     }
     this.animate(dt, wind);
-    return event;
+    return texts.length ? { type: 'step', text: texts.join(' · ') } : null;
   }
 
   private emitWater(from: THREE.Vector3, vel: THREE.Vector3, kind: 1 | 2) {

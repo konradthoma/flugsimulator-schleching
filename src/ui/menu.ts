@@ -316,7 +316,7 @@ export class PlaneMenu {
     const table = (title: string, list: ScoreEntry[], fmt: (v: number) => string) =>
       `<h2>${title}</h2>${
         list.length
-          ? `<table class="scores">${list.map((e, i) => `<tr><td>${['🥇', '🥈', '🥉', '4.', '5.'][i]}</td><td>${fmt(e.value)}</td><td>${esc(e.vehicle)}</td><td>${e.date}</td></tr>`).join('')}</table>`
+          ? `<table class="scores">${list.map((e, i) => `<tr><td>${['🥇', '🥈', '🥉', '4.', '5.'][i]}</td><td>${fmt(e.value)}</td><td>${esc(e.vehicle)}</td><td>${esc(e.date)}</td></tr>`).join('')}</table>`
           : '<p class="hint">Noch keine Einträge – flieg los!</p>'
       }`;
     const missionRows = this.missions

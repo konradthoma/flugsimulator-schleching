@@ -87,8 +87,14 @@ export class Cockpit {
     return Math.max(150, Math.round(window.innerHeight - top + 8));
   }
 
-  /** Höhe des Instrumentenbretts in CSS-Pixeln */
+  /** Höhe des Instrumentenbretts in CSS-Pixeln (in layout() berechnet, damit nicht jedes Bild gemessen wird) */
+  private ph = 0;
   get panelHeight(): number {
+    if (!this.ph) this.ph = this.measurePanel();
+    return this.ph;
+  }
+
+  private measurePanel(): number {
     if (this.portrait) return this.rowHeight + this.controlsHeight;
     return Math.round(Math.min(250, Math.max(140, window.innerHeight * 0.27)));
   }
@@ -111,7 +117,8 @@ export class Cockpit {
     this.dpr = Math.min(window.devicePixelRatio, 2);
     this.width = window.innerWidth;
     this.height = window.innerHeight;
-    const ph = this.panelHeight;
+    this.ph = this.measurePanel();
+    const ph = this.ph;
     this.panel.style.height = `${ph}px`;
     this.panel.width = Math.round(this.width * this.dpr);
     this.panel.height = Math.round(ph * this.dpr);

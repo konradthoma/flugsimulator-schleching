@@ -4,7 +4,7 @@ export function hash2(i: number, j: number): number {
   let h = (i * 374761393 + j * 668265263) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   h ^= h >>> 16;
-  return (h >>> 0) / 4294967295;
+  return (h >>> 0) / 4294967296; // nie genau 1
 }
 
 function smooth(t: number) {

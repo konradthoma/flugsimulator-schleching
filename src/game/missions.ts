@@ -1,3 +1,4 @@
+import { fmt1 } from './save';
 import * as THREE from 'three';
 import { Terrain } from '../world/terrain';
 import { Airfield } from '../world/airfield';
@@ -397,7 +398,7 @@ export class Missions {
       text += ` · ${Math.round((this.hoverProgress / (s.hoverTime ?? 2)) * 100)} %`;
     }
     const m = this.mission;
-    if (m?.maxAgl !== undefined && agl > m.maxAgl) text = `⚠ Zu hoch! Runter unter ${m.maxAgl} m über Grund (${Math.max(0, 3 - this.tooHighTime).toFixed(1)})`;
+    if (m?.maxAgl !== undefined && agl > m.maxAgl) text = `⚠ Zu hoch! Runter unter ${m.maxAgl} m über Grund (${fmt1(Math.max(0, 3 - this.tooHighTime))})`;
     return text;
   }
 }

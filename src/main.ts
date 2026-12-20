@@ -29,6 +29,7 @@ import { addHighscore, formatTime, GameMode, loadSave, writeSave } from './game/
 import { Sound } from './game/sound';
 import { Input } from './input';
 import { Hud } from './ui/hud';
+import { Messages } from './ui/messages';
 import { TouchControls } from './ui/touch';
 import { PlaneMenu } from './ui/menu';
 
@@ -147,6 +148,8 @@ const input = new Input();
 const touch = new TouchControls();
 const sound = new Sound();
 const hud = new Hud();
+/** Meldung in der Bildmitte: Ergebnis, Pause, Gebietsgrenze, Kurzmeldung, Hinweis */
+const msgs = new Messages((t) => hud.setMessage(t));
 const menu = new PlaneMenu(save, missions.list, applySettings);
 const cockpit = new Cockpit(touch.enabled);
 /** Uhrzeit im Spiel (Stunden) */
@@ -209,7 +212,7 @@ function setVehicle(base: VehicleStats, extras = true) {
   model = base.build();
   if (extras && save.upgrades.gold) paintGold(model.model);
   scene.add(model.model);
-  hud.setVehicleKind(stats.kind, canFightFire(), isInfil());
+  hud.setVehicleKind(stats.kind, isFireMission() && canFightFire(), isInfil());
   touch.setVehicleKind(stats.kind);
   if (stats.kind !== 'person') {
     cockpit.setKind(stats.kind);
@@ -220,6 +223,10 @@ function setVehicle(base: VehicleStats, extras = true) {
 /** Läuft gerade die Mission „Operation Nachtfalke“? */
 function isInfil() {
   return mode === 'missions' && mission?.id === infil.mission.id;
+}
+
+function isFireMission() {
+  return mode === 'missions' && mission?.id === fire.mission.id;
 }
 
 /** Kann dieses Fluggerät Löschwasser tragen? */
@@ -243,15 +250,22 @@ function applySettings() {
   sound.enabled = s.sound;
   sound.engineEnabled = s.engine;
   hour = save.hour;
+  // nach „Spielstand löschen“ auch Zeitraffer neu übernehmen
+  timeScale = [1, 1.5, 2, 3].includes(save.timeScale) ? save.timeScale : 1;
+  showTimeScale();
   setConditions(true);
   if (!s.pointer) hud.setCoinPointer(null);
   writeSave(save);
 }
 
 function openMenu() {
+  if (state === 'flying') recordFlight();
   state = 'menu';
+  // laufende Missionen anhalten, damit hinter dem Menü nichts weiterläuft
+  fire.stop();
+  infil.stop();
   paused = false;
-  hud.setMessage('');
+  msgs.clearAll();
   hud.setWarning(null);
   menu.show((chosen, chosenMode, chosenMission) => {
     mode = chosenMode;
@@ -275,6 +289,8 @@ function setVolcano(on: boolean): boolean {
 }
 
 function startFlight() {
+  if (state === 'flying') recordFlight();
+  flightRecorded = false;
   launch.stop();
   // Operation Nachtfalke: man beginnt immer als Springer in der Hercules
   if (isInfil()) setVehicle(PERSON, false);
@@ -293,7 +309,9 @@ function startFlight() {
     setConditions(true);
     launch.begin(save.launch, vehicle as GliderPhysics, airmass.nearestThermal(airfield.center, 6000));
   };
-  if (mission?.id === fire.mission.id && mode === 'missions') fire.begin(stats.kind === 'heli');
+  // Steuerungshilfe passend zu Fluggerät und Mission (Löschwasser nur in der Löschmission)
+  hud.setVehicleKind(stats.kind, isFireMission() && canFightFire(), isInfil());
+  if (isFireMission()) fire.begin(stats.kind === 'heli');
   else fire.stop();
   if (!isInfil()) infil.stop();
 
@@ -342,7 +360,8 @@ function startFlight() {
   wasOnGround = vehicle.onGround;
   model.model.visible = cameraMode === 'chase';
   hintShown = vehicle.onGround && !launch.towing && !isInfil();
-  hud.setMessage(hintShown ? startHint() : '');
+  msgs.clearAll();
+  if (hintShown) msgs.set('hint', startHint());
   hud.setWarning(null);
   syncModel(0);
   snapCamera();
@@ -358,6 +377,29 @@ function startHint() {
 
 const againText = () => (touch.enabled ? 'Tippe auf ↻ für einen neuen Flug · ✈ für das Menü' : 'Leertaste: neuer Flug · M: Menü');
 
+/**
+ * Punkte eines Münz- oder Vulkanflugs in Rekord und Bestenliste eintragen – genau einmal pro Flug,
+ * egal ob er mit Absturz, Neustart, Menü oder an der Gebietsgrenze endet.
+ */
+let flightRecorded = false;
+function recordFlight(): { record: boolean; place: number } {
+  if (flightRecorded || (mode !== 'coins' && mode !== 'volcano')) return { record: false, place: 0 };
+  flightRecorded = true;
+  let record = false;
+  let place = 0;
+  if (mode === 'volcano') {
+    record = flightScore > save.bestVolcano;
+    if (record) save.bestVolcano = flightScore;
+    if (flightScore > 0) place = addHighscore(save.highscores.volcano, flightScore, stats.name, false);
+  } else {
+    record = flightScore > save.bestFlight;
+    if (record) save.bestFlight = flightScore;
+    if (flightScore > 0) place = addHighscore(save.highscores.coins, flightScore, stats.name, false);
+  }
+  writeSave(save);
+  return { record, place };
+}
+
 function crash(reason: string) {
   const wasFinished = state === 'finished';
   state = 'crashed';
@@ -371,28 +413,21 @@ function crash(reason: string) {
     sound.crash();
   }
   if (mode === 'race' || mode === 'missions') {
-    hud.setMessage(`💥 ${reason}\n${wasFinished ? '' : mode === 'race' ? 'Rennen nicht geschafft' : 'Mission nicht geschafft'}\n${againText()}`);
+    msgs.set('result', `💥 ${reason}\n${wasFinished ? '' : mode === 'race' ? 'Rennen nicht geschafft' : 'Mission nicht geschafft'}\n${againText()}`);
     return;
   }
   if (mode === 'free') {
-    hud.setMessage(`💥 ${reason}\n${againText()}`);
+    msgs.set('result', `💥 ${reason}\n${againText()}`);
     return;
   }
+  const { record, place } = recordFlight();
   if (mode === 'volcano') {
-    const record = flightScore > save.bestVolcano;
-    if (record) save.bestVolcano = flightScore;
-    const place = flightScore > 0 ? addHighscore(save.highscores.volcano, flightScore, stats.name, false) : 0;
-    writeSave(save);
     const placeLine = place > 0 && !record ? ` · Platz ${place} in der Bestenliste` : '';
-    hud.setMessage(`💥 ${reason}\n🌋 ${flightScore} Punkte am Vulkan${record ? ' – neuer Rekord! 🏆' : placeLine}\n${againText()}`);
+    msgs.set('result', `💥 ${reason}\n🌋 ${flightScore} Punkte am Vulkan${record ? ' – neuer Rekord! 🏆' : placeLine}\n${againText()}`);
     return;
   }
-  const record = flightScore > save.bestFlight;
-  if (record) save.bestFlight = flightScore;
-  if (flightScore > 0) addHighscore(save.highscores.coins, flightScore, stats.name, false);
-  writeSave(save);
   const points = `${flightScore} ${flightScore === 1 ? 'Punkt' : 'Punkte'} in diesem Flug${record ? ' – neuer Rekord! 🏆' : ''}`;
-  hud.setMessage(`💥 ${reason}\n${points}\n${againText()}`);
+  msgs.set('result', `💥 ${reason}\n${points}\n${againText()}`);
 }
 
 // ---------- Kamera ----------
@@ -422,6 +457,10 @@ function updateCamera(dt: number) {
   if (cockpitOn !== panelHeight > 0) {
     cockpit.setVisible(cockpitOn);
     panelHeight = cockpitOn ? cockpit.panelHeight : 0;
+    updateProjection();
+  } else if (cockpitOn && cockpit.panelHeight !== panelHeight) {
+    // Brett hat eine neue Höhe (Drehen des Handys, anderes Fluggerät): Kamera anpassen
+    panelHeight = cockpit.panelHeight;
     updateProjection();
   }
   if (cockpitOn) {
@@ -482,8 +521,7 @@ function handleCoins() {
       flightScore += bonus;
       save.coins += bonus;
       sound.allCollected();
-      hud.setMessage(`🎉 Alle Münzen gesammelt!\n+${bonus} Bonuspunkte`);
-      window.setTimeout(() => state === 'flying' && hud.setMessage(''), 4000);
+      msgs.set('flash', `🎉 Alle Münzen gesammelt!\n+${bonus} Bonuspunkte`, 4000);
     }
     writeSave(save);
   }
@@ -515,7 +553,7 @@ function handleRace(dt: number) {
     state = 'finished';
     const bestLine = record ? 'Neue Bestzeit! 🏆' : `Bestzeit: ${formatTime(best!)}`;
     const placeLine = place > 0 ? ` · Platz ${place} in der Bestenliste` : '';
-    hud.setMessage(`🏁 Ziel! ${formatTime(event.time)}\n${bestLine}${placeLine}\n+${reward} Punkte\n${againText()}`);
+    msgs.set('result', `🏁 Ziel! ${formatTime(event.time)}\n${bestLine}${placeLine}\n+${reward} Punkte\n${againText()}`);
   }
 
   const best = save.bestTimes[stats.id];
@@ -537,7 +575,10 @@ function handleMission(dt: number, agl: number) {
       ? missions.update(dt, prevPos, vehicle, agl)
       : null;
   dropRequest = false;
-  if (event?.type === 'step') {
+  // nach dem Ende (geschafft oder gescheitert) zählt kein neues Ereignis mehr
+  if (state !== 'flying') {
+    /* nur noch Anzeige */
+  } else if (event?.type === 'step') {
     sound.success();
     hud.popup(event.text);
   } else if (event?.type === 'done') {
@@ -545,7 +586,7 @@ function handleMission(dt: number, agl: number) {
   } else if (event?.type === 'fail') {
     state = 'finished';
     sound.fail();
-    hud.setMessage(`❌ ${event.reason}\nMission nicht geschafft\n${againText()}`);
+    msgs.set('result', `❌ ${event.reason}\nMission nicht geschafft\n${againText()}`);
   }
   const done = state === 'finished';
   if (isFire) {
@@ -559,11 +600,8 @@ function handleMission(dt: number, agl: number) {
 }
 
 // ---------- Operation Nachtfalke ----------
-let infoTimer = 0;
 function flashMessage(text: string, ms = 4000) {
-  hud.setMessage(text);
-  window.clearTimeout(infoTimer);
-  infoTimer = window.setTimeout(() => state === 'flying' && hud.setMessage(''), ms);
+  msgs.set('flash', text, ms);
 }
 
 function handleInfil(dt: number, agl: number, m: Mission) {
@@ -594,7 +632,7 @@ function handleInfil(dt: number, agl: number, m: Mission) {
   } else if (ev?.type === 'fail') {
     state = 'finished';
     sound.fail();
-    hud.setMessage(`❌ ${ev.reason}\nMission nicht geschafft\n${againText()}`);
+    msgs.set('result', `❌ ${ev.reason}\nMission nicht geschafft\n${againText()}`);
   }
   const done = state === 'finished';
   const big = infil.alarm && infil.active ? `🚨 ${formatTime(infil.elapsed)}` : `🪂 ${formatTime(infil.elapsed)}`;
@@ -618,7 +656,7 @@ function missionDone(m: Mission, time: number, extra = '') {
   writeSave(save);
   sound.allCollected();
   state = 'finished';
-  hud.setMessage(
+  msgs.set('result', 
     `🎯 ${m.name} geschafft!\nZeit ${formatTime(time)}${record && !first ? ' – neue Bestzeit! 🏆' : ''}\n+${reward} Punkte${first ? ' (erstes Mal!)' : ''}${extra}\n${againText()}`,
   );
 }
@@ -628,14 +666,12 @@ function handleLaunchEvent(ev: LaunchEvent | null) {
   if (!ev) return;
   if (ev.type === 'broken') {
     sound.fail();
-    hud.setMessage(`⚠ ${ev.text}`);
-    window.setTimeout(() => state === 'flying' && hud.setMessage(''), 4500);
+    msgs.set('flash', `⚠ ${ev.text}`, 4500);
   } else {
     sound.success();
     hud.popup(ev.text.length > 24 ? 'Ausgeklinkt ✂' : ev.text);
     if (ev.text.length > 24) {
-      hud.setMessage(ev.text);
-      window.setTimeout(() => state === 'flying' && hud.setMessage(''), 3500);
+      msgs.set('flash', ev.text, 3500);
     }
   }
 }
@@ -741,6 +777,8 @@ const groundAt = (x: number, z: number) => terrain.surfaceAt(x, z);
 const slopeAt = (x: number, z: number) => (terrain.isLake(x, z) ? 0 : terrain.slopeAt(x, z, 8));
 
 document.addEventListener('visibilitychange', () => {
+  // Punkte sichern, falls die Seite geschlossen wird (am Vulkan wird sonst nur alle 25 Punkte gespeichert)
+  if (document.hidden && state !== 'menu') writeSave(save);
   if (document.hidden && state === 'flying') paused = true;
 });
 
@@ -823,7 +861,7 @@ function simulate(dt: number) {
   if ((state as State) !== 'crashed') {
     if (hintShown && !vehicle.onGround) {
       hintShown = false;
-      hud.setMessage('');
+      msgs.clear('hint');
     }
     // Landung erkannt
     if (vehicle.onGround && !wasOnGround && state === 'flying' && stats.kind !== 'person') {
@@ -831,7 +869,7 @@ function simulate(dt: number) {
       const onWater = terrain.isLake(vehicle.position.x, vehicle.position.z);
       const away = Math.hypot(vehicle.position.x - airfield.center.x, vehicle.position.z - airfield.center.z) > 700;
       hud.popup(onWater ? 'Gewassert ✓' : stats.kind === 'glider' && away ? 'Außenlandung ✓' : 'Gelandet ✓');
-      if (stats.kind === 'glider' && mode === 'free') hud.setMessage(startHint());
+      if (stats.kind === 'glider' && mode === 'free') msgs.set('hint', startHint());
     }
     wasOnGround = vehicle.onGround;
 
@@ -855,11 +893,11 @@ function simulate(dt: number) {
   if (state === 'flying' && !(isInfil() && infil.phase === 'aboard')) {
     if (margin > 500) {
       outsideTime += dt;
-      hud.setMessage(`Du verlässt das Gebiet – kehre um!\n${Math.ceil(10 - outsideTime)}`);
+      msgs.set('boundary', `Du verlässt das Gebiet – kehre um!\n${Math.ceil(10 - outsideTime)}`);
       if (outsideTime > 10) startFlight();
     } else if (outsideTime > 0) {
       outsideTime = 0;
-      hud.setMessage('');
+      msgs.clear('boundary');
     }
   }
 
@@ -920,10 +958,10 @@ function frame() {
   touch.setAssist(assist);
   const pauseText = '⏸ Pause\n' + (touch.enabled ? 'Tippe auf ⏸ zum Weiterfliegen' : 'P zum Weiterfliegen');
   if (paused && state !== 'menu') {
-    hud.setMessage(pauseText);
+    if (!pauseShown) msgs.set('pause', pauseText);
     pauseShown = true;
   } else if (pauseShown) {
-    hud.setMessage('');
+    msgs.clear('pause');
     pauseShown = false;
   }
 
@@ -935,6 +973,9 @@ function frame() {
     const steps = Math.ceil(timeScale);
     for (let i = 0; i < steps && (state === 'flying' || state === 'finished'); i++) simulate((dt * timeScale) / steps);
   }
+  // Tastendrücke gelten nur für dieses Bild (sonst wirken sie z. B. nach der Pause oder im nächsten Flug nach)
+  dropRequest = false;
+  actionRequest = false;
 
   const flying = active && state !== 'crashed';
   if (vehicle instanceof PersonPhysics) {
