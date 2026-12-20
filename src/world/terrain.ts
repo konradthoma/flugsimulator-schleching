@@ -180,6 +180,13 @@ export class Terrain {
     return Math.max(h, this.lakeLevels[v - (v >= LAKE_DEEP ? LAKE_DEEP : LAKE_SHORE)]);
   }
 
+  /** Wasserspiegel des Sees an dieser Stelle (-Infinity, wenn kein See). */
+  lakeLevelAt(x: number, z: number): number {
+    const v = this.landRaw(x, z);
+    if (v < LAKE_SHORE) return -Infinity;
+    return this.lakeLevels[v - (v >= LAKE_DEEP ? LAKE_DEEP : LAKE_SHORE)];
+  }
+
   /** Steilheit (Höhenunterschied pro Meter). */
   slopeAt(x: number, z: number, d = 20): number {
     const gx = (this.heightAt(x + d, z) - this.heightAt(x - d, z)) / (2 * d);
@@ -322,7 +329,8 @@ export class TerrainRenderer {
         out.copy(COLORS.forest);
         break;
       case LAND.water:
-        out.copy(this.terrain.surfaceAt(x, z) > y + 0.2 ? COLORS.lakeBed : COLORS.water);
+        // Seeboden, wenn der Wasserspiegel darüber liegt (wie surfaceAt(x, z) > y + 0.2, ohne zweite Höhenabfrage)
+        out.copy(this.terrain.lakeLevelAt(x, z) > y + 0.2 ? COLORS.lakeBed : COLORS.water);
         natural = false;
         break;
       case LAND.settlement:
@@ -363,6 +371,41 @@ export class TerrainRenderer {
     out.multiplyScalar(shade);
   }
 
+  /** Indexpuffer je Detailstufe: für alle Kacheln einer Stufe gleich, daher nur einmal anlegen */
+  private indexCache: Uint16Array[] = [];
+
+  private indicesFor(level: number): Uint16Array {
+    const cached = this.indexCache[level];
+    if (cached) return cached;
+    const seg = LEVEL_SEGMENTS[level];
+    const n = seg + 1;
+    const indices = new Uint16Array(4 * (n - 1) * 6 + seg * seg * 6);
+    let k6 = 0;
+    // "Schürzen": senkrechte Streifen an den Kachelrändern, damit zwischen
+    // Kacheln mit unterschiedlicher Detailstufe keine Lücken zu sehen sind.
+    for (let e = 0; e < 4; e++) {
+      const baseV = n * n + e * n;
+      for (let k = 0; k < n - 1; k++) {
+        const a = edgeVertex(e, k, n);
+        const b = edgeVertex(e, k + 1, n);
+        indices.set([a, baseV + k, b, b, baseV + k, baseV + k + 1], k6);
+        k6 += 6;
+      }
+    }
+    for (let row = 0; row < seg; row++) {
+      for (let col = 0; col < seg; col++) {
+        const a = row * n + col;
+        const d = a + n;
+        indices.set([a, d, a + 1, a + 1, d, d + 1], k6);
+        k6 += 6;
+      }
+    }
+    return (this.indexCache[level] = indices);
+  }
+
+  /** Höhenraster einer Kachel mit einem Punkt Rand ringsum (für die Steigung) */
+  private heightGrid = new Float64Array(0);
+
   private buildGeometry(chunk: Chunk, level: number): THREE.BufferGeometry {
     const seg = LEVEL_SEGMENTS[level];
     const n = seg + 1;
@@ -371,67 +414,70 @@ export class TerrainRenderer {
     const t = this.terrain;
     const c = this.tmpColor;
 
+    // Jede Höhe nur einmal abfragen (mit zwei Punkten Rand); die Steigung kommt aus den Nachbarpunkten.
+    // Gemessen wird sie über mindestens 10 m: bei feinem Gitter zwischen zwei Nachbarn gemittelt.
+    const P = 2;
+    const m = n + 2 * P;
+    if (this.heightGrid.length < m * m) this.heightGrid = new Float64Array(m * m);
+    const H = this.heightGrid;
+    for (let row = -P; row < n + P; row++) {
+      for (let col = -P; col < n + P; col++) {
+        H[(row + P) * m + col + P] = t.heightAt(chunk.x0 + col * step, chunk.z0 + row * step);
+      }
+    }
+    const d = Math.max(step, 10);
+    const reach = d / step;
+    const near = Math.floor(reach);
+    const f = reach - near;
+    const along = (g: number, stride: number) =>
+      f === 0
+        ? H[g + near * stride] - H[g - near * stride]
+        : (1 - f) * (H[g + near * stride] - H[g - near * stride]) + f * (H[g + (near + 1) * stride] - H[g - (near + 1) * stride]);
+
     const vertCount = n * n + 4 * n;
     const positions = new Float32Array(vertCount * 3);
     const colors = new Float32Array(vertCount * 3);
-    const setVertex = (v: number, x: number, y: number, z: number) => {
-      positions[v * 3] = x;
-      positions[v * 3 + 1] = y;
-      positions[v * 3 + 2] = z;
-    };
-
     for (let row = 0; row < n; row++) {
       for (let col = 0; col < n; col++) {
         const x = chunk.x0 + col * step;
         const z = chunk.z0 + row * step;
-        const y = t.heightAt(x, z);
-        const v = row * n + col;
-        setVertex(v, x, y, z);
-        this.colorAt(x, z, y, t.slopeAt(x, z, Math.max(step, 10)), c);
-        colors[v * 3] = c.r;
-        colors[v * 3 + 1] = c.g;
-        colors[v * 3 + 2] = c.b;
+        const g = (row + P) * m + col + P;
+        const y = H[g];
+        const slope = Math.hypot(along(g, 1) / (2 * d), along(g, m) / (2 * d));
+        const v3 = (row * n + col) * 3;
+        positions[v3] = x;
+        positions[v3 + 1] = y;
+        positions[v3 + 2] = z;
+        this.colorAt(x, z, y, slope, c);
+        colors[v3] = c.r;
+        colors[v3 + 1] = c.g;
+        colors[v3 + 2] = c.b;
       }
     }
 
-    // "Schürzen": senkrechte Streifen an den Kachelrändern, damit zwischen
-    // Kacheln mit unterschiedlicher Detailstufe keine Lücken zu sehen sind.
-    const edges = [
-      (k: number) => k, // Norden
-      (k: number) => (n - 1) * n + k, // Süden
-      (k: number) => k * n, // Westen
-      (k: number) => k * n + (n - 1), // Osten
-    ];
-    const indices: number[] = [];
-    edges.forEach((edge, e) => {
+    // Schürzen-Punkte: Kopie des Randpunkts, etwas tiefer
+    for (let e = 0; e < 4; e++) {
       const baseV = n * n + e * n;
       for (let k = 0; k < n; k++) {
-        const src = edge(k);
-        setVertex(baseV + k, positions[src * 3], positions[src * 3 + 1] - skirtDepth, positions[src * 3 + 2]);
-        colors.copyWithin((baseV + k) * 3, src * 3, src * 3 + 3);
-        if (k < n - 1) {
-          const a = src;
-          const b = edge(k + 1);
-          indices.push(a, baseV + k, b, b, baseV + k, baseV + k + 1);
-        }
-      }
-    });
-
-    for (let row = 0; row < seg; row++) {
-      for (let col = 0; col < seg; col++) {
-        const a = row * n + col;
-        const b = a + 1;
-        const d = a + n;
-        const e = d + 1;
-        indices.push(a, d, b, b, d, e);
+        const src = edgeVertex(e, k, n) * 3;
+        const dst = (baseV + k) * 3;
+        positions[dst] = positions[src];
+        positions[dst + 1] = positions[src + 1] - skirtDepth;
+        positions[dst + 2] = positions[src + 2];
+        colors.copyWithin(dst, src, src + 3);
       }
     }
 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    geo.setIndex(indices);
-    geo.computeVertexNormals();
+    // Normalen braucht es nicht: das Material ist flach schattiert und rechnet sie im Shader selbst
+    geo.setIndex(new THREE.BufferAttribute(this.indicesFor(level), 1));
     return geo;
   }
+}
+
+/** Punkt am Kachelrand: e = 0 Norden, 1 Süden, 2 Westen, 3 Osten; k läuft am Rand entlang */
+function edgeVertex(e: number, k: number, n: number): number {
+  return e === 0 ? k : e === 1 ? (n - 1) * n + k : e === 2 ? k * n : k * n + (n - 1);
 }

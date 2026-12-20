@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import type { Session } from './core/session';
 
 /** Zum Testen in der Browser-Konsole: window.game */
@@ -5,6 +6,10 @@ export function exposeForTesting(s: Session) {
   const w = s.world;
   (window as unknown as Record<string, unknown>).game = {
     camera: s.view.camera,
+    session: s,
+    world: w,
+    renderer: s.view.renderer,
+    THREE,
     scene: w.scene,
     terrain: w.terrain,
     scenery: w.scenery,

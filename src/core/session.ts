@@ -14,7 +14,7 @@ import { GliderPhysics } from '../physics/gliderPhysics';
 import { PersonPhysics } from '../physics/personPhysics';
 import type { LaunchEvent } from '../game/launch';
 import type { Mission } from '../game/missions';
-import { loadSave, writeSave, SaveData } from '../game/save';
+import { flushSave, loadSave, writeSave, SaveData } from '../game/save';
 import { Sound } from '../game/sound';
 import { Input } from '../input';
 import { Hud } from '../ui/hud';
@@ -120,7 +120,10 @@ export class Session implements ModeCtx {
 
     document.addEventListener('visibilitychange', () => {
       // Punkte sichern, falls die Seite geschlossen wird (am Vulkan wird sonst nur alle 25 Punkte gespeichert)
-      if (document.hidden && this.state !== 'menu') writeSave(this.save);
+      if (document.hidden) {
+        if (this.state !== 'menu') writeSave(this.save);
+        flushSave();
+      }
       if (document.hidden && this.state === 'flying') this.paused = true;
     });
   }
@@ -366,19 +369,20 @@ export class Session implements ModeCtx {
     this.hud.setCoinPointer(this.relativeBearing(target), dist, target.y - p.y);
   }
 
-  private handleTraffic() {
+  /** Zusammenstoß prüfen und Warntext vor nahem Verkehr liefern (null = keine Gefahr) */
+  private handleTraffic(): string | null {
     const { traffic } = this.world;
     if (traffic.collides(this.prevPos, this.vehicle.position)) {
       this.crash('Zusammenstoß mit einem anderen Flugzeug!');
-      return;
+      return null;
     }
     const threat = traffic.nearbyThreat(this.vehicle.position);
-    if (!threat) return this.hud.setWarning(null);
+    if (!threat) return null;
     const rel = this.relativeBearing(threat.position);
     const where = Math.abs(rel) < 35 ? 'vor dir' : Math.abs(rel) > 145 ? 'hinter dir' : rel > 0 ? 'rechts' : 'links';
     const dy = threat.position.y - this.vehicle.position.y;
     const height = dy > 30 ? ', über dir' : dy < -30 ? ', unter dir' : ', auf deiner Höhe';
-    this.hud.setWarning(`⚠ Flugzeug ${where}${height} – ${Math.round(threat.distance)} m`);
+    return `⚠ Flugzeug ${where}${height} – ${Math.round(threat.distance)} m`;
   }
 
   // ---------- Segelflug-Start ----------
@@ -432,7 +436,7 @@ export class Session implements ModeCtx {
 
   /** Ein Simulationsschritt (dt in Spielzeit). */
   simulate(dt: number) {
-    const { terrain, airmass, wind, launch, airfield, shadow, volcano, places } = this.world;
+    const { terrain, airmass, wind, launch, airfield, shadow } = this.world;
     const save = this.save;
     const mode = this.mode;
     this.prevPos.copy(this.vehicle.position);
@@ -501,10 +505,11 @@ export class Session implements ModeCtx {
       this.wasOnGround = this.vehicle.onGround;
 
       mode.update(this, dt, agl);
-      if ((this.state as FlightState) !== 'crashed') this.handleTraffic();
-      // Warnung des Vulkans hat Vorrang vor dem Verkehr
-      const warning = (this.state as FlightState) !== 'crashed' ? mode.warning?.() : null;
-      if (warning) this.hud.setWarning(warning);
+      if ((this.state as FlightState) !== 'crashed') {
+        const traffic = this.handleTraffic();
+        // Warnung des Vulkans hat Vorrang vor dem Verkehr
+        if ((this.state as FlightState) !== 'crashed') this.hud.setWarning(mode.warning?.() || traffic);
+      }
     }
 
     // Gebietsgrenze
@@ -524,13 +529,22 @@ export class Session implements ModeCtx {
     this.syncModel(dt);
     const v = this.vehicle;
     shadow.update(v.position.x, v.position.z, ground, agl, this.stats.size, (this.state as FlightState) !== 'crashed');
+    this.agl = agl;
+  }
 
+  /** Höhe über Grund aus dem letzten Simulationsschritt */
+  private agl = 0;
+
+  /** Fluganzeige: einmal pro Bild statt in jedem Simulationsschritt */
+  private updateHud() {
+    const { volcano, places } = this.world;
+    const v = this.vehicle;
     const nearVolcano = volcano.visible && volcano.distanceTo(v.position) < 1500;
     this.hud.setPlace(nearVolcano ? '🌋 Vulkan Hochplatte' : places.at(v.position.x, v.position.z));
     this.hud.update({
       speed: v.speed,
       altitude: v.position.y,
-      aboveGround: this.stats.kind === 'person' ? agl - 1 : agl,
+      aboveGround: this.stats.kind === 'person' ? this.agl - 1 : this.agl,
       heading: v.headingDeg,
       throttle: v.throttle,
       stalled: v.stalled,
@@ -639,7 +653,9 @@ export class Session implements ModeCtx {
       if (newThrottle !== null) this.vehicle.throttle = newThrottle;
       // Zeitraffer: mehrere kleine Schritte statt einem großen (damit nichts durchrutscht)
       const steps = Math.ceil(this.timeScale);
-      for (let i = 0; i < steps && (this.state === 'flying' || this.state === 'finished'); i++) this.simulate((dt * this.timeScale) / steps);
+      let ran = 0;
+      for (let i = 0; i < steps && (this.state === 'flying' || this.state === 'finished'); i++, ran++) this.simulate((dt * this.timeScale) / steps);
+      if (ran) this.updateHud();
     }
     // Tastendrücke gelten nur für dieses Bild (sonst wirken sie z. B. nach der Pause oder im nächsten Flug nach)
     this.dropRequest = false;
@@ -705,6 +721,7 @@ export class Session implements ModeCtx {
       this.world.airmass.update(1 / 60, this.vehicle.position, this.world.sky.cloudColor);
       this.world.traffic.update(1 / 60);
     }
+    this.updateHud();
     for (const k of keys) window.dispatchEvent(new KeyboardEvent('keyup', { code: k }));
     this.paused = false;
     this.rig.snap(this.vehicle, this.stats);

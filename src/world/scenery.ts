@@ -348,15 +348,29 @@ export class Scenery {
   }
   private treeFilter: ((x: number, z: number) => boolean) | null = null;
 
+  /** Zwischenspeicher für den Wald (wiederverwendet, damit beim Fliegen kein Müll für den Speicherbereiniger entsteht) */
+  private treeScratch = {
+    m: new THREE.Matrix4(),
+    q: new THREE.Quaternion(),
+    pos: new THREE.Vector3(),
+    scale: new THREE.Vector3(),
+    color: new THREE.Color(),
+    conifer: { mats: new Float32Array(0), colors: new Float32Array(0), n: 0 },
+    leafy: { mats: new Float32Array(0), colors: new Float32Array(0), n: 0 },
+  };
+
   private buildTrees(tile: Tile): THREE.Group {
     const group = new THREE.Group();
     const t = this.terrain;
     const n = TILE / TREE_SPACING;
-    const conifers: THREE.Matrix4[] = [];
-    const conColors: THREE.Color[] = [];
-    const leafy: THREE.Matrix4[] = [];
-    const leafColors: THREE.Color[] = [];
-    const q = new THREE.Quaternion();
+    const { m, q, pos, scale, color, conifer, leafy } = this.treeScratch;
+    for (const list of [conifer, leafy]) {
+      if (list.mats.length < n * n * 16) {
+        list.mats = new Float32Array(n * n * 16);
+        list.colors = new Float32Array(n * n * 3);
+      }
+      list.n = 0;
+    }
     const up = THREE.Object3D.DEFAULT_UP;
 
     for (let a = 0; a < n; a++) {
@@ -382,29 +396,25 @@ export class Scenery {
         const deciduous = r3 < leafChance;
         const s = bush ? 0.25 + r3 * 0.2 : (0.7 + r1 * 0.6) * (h > 1450 ? 0.75 : 1);
         q.setFromAxisAngle(up, r2 * Math.PI * 2);
-        const m = new THREE.Matrix4().compose(new THREE.Vector3(x, h - 1, z), q, new THREE.Vector3(s, s * (0.9 + r2 * 0.3), s));
-        const color = new THREE.Color();
-        if (deciduous) {
-          leafy.push(m);
-          leafColors.push(color.setHSL(0.22 + r1 * 0.06, 0.45, 0.28 + r2 * 0.08));
-        } else {
-          conifers.push(m);
-          conColors.push(color.setHSL(0.3 + r1 * 0.05, 0.45, (bush ? 0.17 : 0.2) + r2 * 0.08));
-        }
+        m.compose(pos.set(x, h - 1, z), q, scale.set(s, s * (0.9 + r2 * 0.3), s));
+        if (deciduous) color.setHSL(0.22 + r1 * 0.06, 0.45, 0.28 + r2 * 0.08);
+        else color.setHSL(0.3 + r1 * 0.05, 0.45, (bush ? 0.17 : 0.2) + r2 * 0.08);
+        const list = deciduous ? leafy : conifer;
+        m.toArray(list.mats, list.n * 16);
+        color.toArray(list.colors, list.n * 3);
+        list.n++;
       }
     }
-    const make = (geo: THREE.BufferGeometry, mats: THREE.Matrix4[], colors: THREE.Color[]) => {
-      if (!mats.length) return;
-      const mesh = new THREE.InstancedMesh(geo, this.treeMaterial, mats.length);
-      mats.forEach((m, k) => {
-        mesh.setMatrixAt(k, m);
-        mesh.setColorAt(k, colors[k]);
-      });
+    const make = (geo: THREE.BufferGeometry, list: typeof conifer) => {
+      if (!list.n) return;
+      const mesh = new THREE.InstancedMesh(geo, this.treeMaterial, list.n);
+      mesh.instanceMatrix.array.set(list.mats.subarray(0, list.n * 16));
+      mesh.instanceColor = new THREE.InstancedBufferAttribute(list.colors.slice(0, list.n * 3), 3);
       mesh.computeBoundingSphere();
       group.add(mesh);
     };
-    make(this.trees.conifer, conifers, conColors);
-    make(this.trees.deciduous, leafy, leafColors);
+    make(this.trees.conifer, conifer);
+    make(this.trees.deciduous, leafy);
     return group;
   }
 }

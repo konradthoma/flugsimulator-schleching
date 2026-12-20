@@ -2,6 +2,20 @@
  * Einfache Geräusche, direkt im Browser erzeugt (keine Sounddateien nötig).
  * Browser erlauben Ton erst nach der ersten Berührung oder Taste.
  */
+/** Zuletzt gesetzter Zielwert je Regler */
+const targets = new WeakMap<AudioParam, number>();
+
+/**
+ * Regler sanft auf einen Zielwert fahren. Bleibt das Ziel (fast) gleich, wird nichts neu geplant:
+ * die laufende Annäherung führt ohnehin dorthin, und es entstehen keine neuen Einträge pro Bild.
+ */
+function glide(param: AudioParam, value: number, time: number, timeConstant: number) {
+  const last = targets.get(param);
+  if (last !== undefined && Math.abs(value - last) <= Math.abs(last) * 1e-3 + 1e-6) return;
+  targets.set(param, value);
+  param.setTargetAtTime(value, time, timeConstant);
+}
+
 export class Sound {
   private ctx?: AudioContext;
   enabled = true;
@@ -105,11 +119,11 @@ export class Sound {
       cutoff = 380 + throttle * 600;
       volume = 0.025 + throttle * 0.02;
     }
-    n.osc.frequency.setTargetAtTime(freq, t, 0.1);
-    n.filter.frequency.setTargetAtTime(cutoff, t, 0.1);
-    n.lfo.frequency.setTargetAtTime(wobbleRate, t, 0.1);
-    n.lfoGain.gain.setTargetAtTime(on ? wobble : 0, t, 0.1);
-    n.gain.gain.setTargetAtTime(on ? volume : 0, t, 0.15);
+    glide(n.osc.frequency, freq, t, 0.1);
+    glide(n.filter.frequency, cutoff, t, 0.1);
+    glide(n.lfo.frequency, wobbleRate, t, 0.1);
+    glide(n.lfoGain.gain, on ? wobble : 0, t, 0.1);
+    glide(n.gain.gain, on ? volume : 0, t, 0.15);
   }
 
   // ---------- Segelflug: Variometer und Fahrtwind ----------
@@ -148,17 +162,17 @@ export class Sound {
     const v = climb ?? 0;
     const vol = 0.022;
     if (on && v > 0.25) {
-      n.osc.frequency.setTargetAtTime(560 + Math.min(v, 6) * 110, t, 0.05);
-      n.lfo.frequency.setTargetAtTime(2 + Math.min(v, 6) * 1.2, t, 0.05);
-      n.gain.gain.setTargetAtTime(vol / 2, t, 0.03);
-      n.depth.gain.setTargetAtTime(vol / 2, t, 0.03);
+      glide(n.osc.frequency, 560 + Math.min(v, 6) * 110, t, 0.05);
+      glide(n.lfo.frequency, 2 + Math.min(v, 6) * 1.2, t, 0.05);
+      glide(n.gain.gain, vol / 2, t, 0.03);
+      glide(n.depth.gain, vol / 2, t, 0.03);
     } else if (on && v < -2) {
-      n.osc.frequency.setTargetAtTime(Math.max(180, 380 + v * 30), t, 0.1);
-      n.depth.gain.setTargetAtTime(0, t, 0.05);
-      n.gain.gain.setTargetAtTime(vol * 0.45, t, 0.1);
+      glide(n.osc.frequency, Math.max(180, 380 + v * 30), t, 0.1);
+      glide(n.depth.gain, 0, t, 0.05);
+      glide(n.gain.gain, vol * 0.45, t, 0.1);
     } else {
-      n.depth.gain.setTargetAtTime(0, t, 0.05);
-      n.gain.gain.setTargetAtTime(0, t, 0.05);
+      glide(n.depth.gain, 0, t, 0.05);
+      glide(n.gain.gain, 0, t, 0.05);
     }
   }
 
@@ -185,8 +199,8 @@ export class Sound {
     const n = this.windNodes;
     const t = ctx.currentTime;
     const on = active && this.enabled && this.engineEnabled;
-    n.filter.frequency.setTargetAtTime(300 + speed * 18, t, 0.2);
-    n.gain.gain.setTargetAtTime(on ? Math.min(0.05, 0.004 + (speed / 70) ** 2 * 0.05) : 0, t, 0.2);
+    glide(n.filter.frequency, 300 + speed * 18, t, 0.2);
+    glide(n.gain.gain, on ? Math.min(0.05, 0.004 + (speed / 70) ** 2 * 0.05) : 0, t, 0.2);
   }
 
   /** Tiefes Grollen (Vulkan); volume 0..1 */
@@ -249,7 +263,7 @@ export class Sound {
       this.sirenNodes = { osc, lfo, gain };
     }
     const on = active && this.enabled;
-    this.sirenNodes.gain.gain.setTargetAtTime(on ? 0.035 : 0, ctx.currentTime, 0.3);
+    glide(this.sirenNodes.gain.gain, on ? 0.035 : 0, ctx.currentTime, 0.3);
   }
 
   crash() {

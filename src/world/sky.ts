@@ -302,7 +302,13 @@ export function createSky(scene: THREE.Scene): Sky {
           const x = cam.x + rainDrops[k];
           const y = cam.y + rainDrops[k + 1];
           const z = cam.z + rainDrops[k + 2];
-          rainPos.set([x, y, z, x - wind.x * 0.12, y + 1.6, z - wind.z * 0.12], i * 6);
+          const o = i * 6;
+          rainPos[o] = x;
+          rainPos[o + 1] = y;
+          rainPos[o + 2] = z;
+          rainPos[o + 3] = x - wind.x * 0.12;
+          rainPos[o + 4] = y + 1.6;
+          rainPos[o + 5] = z - wind.z * 0.12;
         }
         rainGeo.attributes.position.needsUpdate = true;
       } else if (weather.precipitation === 'rain') rain.visible = below;
