@@ -16,7 +16,8 @@ import { HeliPhysics } from './physics/heliPhysics';
 import { GliderPhysics } from './physics/gliderPhysics';
 import { Launch, LaunchEvent } from './game/launch';
 import { FireMission } from './game/firefight';
-import { Infiltration, MISSION_HOUR } from './game/infiltration';
+import { Infiltration, MISSION_HOUR, OpsState } from './game/infiltration';
+import { OpsHud } from './ui/opsHud';
 import { PersonPhysics } from './physics/personPhysics';
 import { animatePerson, HIP, PERSON } from './vehicles/person';
 import { Cockpit } from './ui/cockpit';
@@ -155,6 +156,9 @@ let skyTimer = 0;
 let dropRequest = false;
 /** Aktionstaste gedrückt (springen, Schirm öffnen, einsteigen) */
 let actionRequest = false;
+/** Einsatz-Anzeigen (Operation Nachtfalke) */
+const ops = new OpsHud();
+let opsState: OpsState | null = null;
 /** Handy: Blickrichtung beim Antippen des Joysticks (zu Fuß) */
 let stickRef = 0;
 let stickTouchSeen = -1;
@@ -594,7 +598,10 @@ function handleInfil(dt: number, agl: number, m: Mission) {
   }
   const done = state === 'finished';
   const big = infil.alarm && infil.active ? `🚨 ${formatTime(infil.elapsed)}` : `🪂 ${formatTime(infil.elapsed)}`;
-  hud.setTopInfo(big, done ? m.name : infil.statusText(vehicle, agl, touch.enabled));
+  const personAgl = stats.kind === 'person' ? agl - HIP : agl;
+  const st = infil.ops(vehicle, personAgl);
+  hud.setTopInfo(big, done ? m.name : `🎯 ${st.objective}`);
+  opsState = done || !infil.active ? null : st;
   const sneaking = infil.active && ['canopy', 'foot', 'boarding', 'startup'].includes(infil.phase);
   hud.setStealth(sneaking ? infil.suspicion : null, infil.alarm);
   pointTo(done ? undefined : infil.target(vehicle.position));
@@ -897,6 +904,7 @@ function frame() {
     if ((input.wasPressed('KeyR') || touch.wasPressed('release')) && vehicle instanceof GliderPhysics) handleLaunchEvent(launch.release(vehicle));
     if (input.wasPressed('KeyB') || touch.wasPressed('drop')) dropRequest = true;
     if (input.wasPressed('KeyE') || input.wasPressed('Enter') || touch.wasPressed('action')) actionRequest = true;
+    if (input.wasPressed('KeyL')) ops.toggleMap();
     if (input.wasPressed('Space') || touch.wasPressed('restart')) startFlight();
     if (input.wasPressed('KeyM') || touch.wasPressed('menu')) openMenu();
   }
@@ -942,6 +950,21 @@ function frame() {
   touch.showExtra('release', stats.kind === 'glider' && launch.towing && state === 'flying');
   touch.showExtra('drop', mode === 'missions' && mission?.id === fire.mission.id && state === 'flying');
   document.body.classList.toggle('person-hud', stats.kind === 'person' && state !== 'menu');
+  const opsOn = isInfil() && state !== 'menu' && opsState !== null;
+  ops.update(
+    opsOn ? opsState : null,
+    touch.enabled,
+    opsOn
+      ? {
+          base: infil.base,
+          player: vehicle.position,
+          heading: THREE.MathUtils.degToRad(-vehicle.headingDeg),
+          home: airfield.center,
+          goal: infil.phase === 'jet' ? 'home' : infil.base.inside(vehicle.position.x, vehicle.position.z) || ['boarding', 'startup'].includes(infil.phase) ? 'mig' : 'hole',
+          routes: infil.guards.routesLocal(),
+        }
+      : null,
+  );
   touch.setPersonMode(stats.kind === 'person' ? (vehicle instanceof PersonPhysics && vehicle.mode === 'foot' && state === 'flying' ? 'foot' : 'air') : null);
   touch.setAction(
     isInfil() && state === 'flying' && !paused

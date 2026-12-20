@@ -80,6 +80,7 @@ Die besten 5 Münzflüge und Rennzeiten stehen unter **Rekorde**. Alles wird im 
 | R | ✂ | Seil ausklinken (Segelflug) | |
 | B | 💧 | Löschwasser abwerfen | Löschwasser abwerfen |
 | E | grüner Knopf | Aktion: springen, Schirm öffnen, einsteigen (Operation Nachtfalke) | |
+| L | 🗺 Lageplan | Lageplan der Basis mit Ziel, Loch im Zaun, Scheinwerfern und Streifenwegen (Operation Nachtfalke) | |
 | H | Hilfe | Flughilfe an/aus | |
 | P | ⏸ | Pause | |
 | T | 1× | Zeitraffer: 1× · 1,5× · 2× · 3× | |
@@ -88,7 +89,9 @@ Die besten 5 Münzflüge und Rennzeiten stehen unter **Rekorde**. Alles wird im 
 
 Zu Fuß (Operation Nachtfalke): ↑/↓ vor und zurück, ←/→ drehen, A/D seitwärts, W/S wählt das Tempo
 (schleichen, gehen, rennen), Shift hält geduckt. Am Handy schiebt man den Joystick in die gewünschte
-Laufrichtung (wenig = schleichen, ganz = gehen), 🏃 gedrückt halten = rennen, 🧎 = ducken ein/aus.
+Laufrichtung (wenig = schleichen, ganz = gehen), 🏃 gedrückt halten = rennen (beendet auch das Ducken),
+🧎 = ducken ein/aus. Statt Sätzen zeigt die Mission Spielanzeigen: Höhenmesser mit Marken für Schirm und
+Abfangen, Sinkrate, Sprunglicht (rot/grün) mit Entfernung zur Basis, Gangart-Anzeige und Fortschrittsbalken.
 Am Schirm: ←/→ lenken, ↓ bremst. Unter 12 m über Grund ↓ oder E halten (am Handy den grünen Knopf
 „Abfangen“) – dann landet man weich; mit Flughilfe fängt der Springer von selbst ab.
 

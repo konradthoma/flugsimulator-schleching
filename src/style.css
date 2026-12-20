@@ -226,3 +226,73 @@ body.cockpit #hud-warning { bottom: 36%; }
 @media (max-height: 500px) {
   #touch.person-foot .action-btn { right: calc(max(24px, env(safe-area-inset-right)) + 76px); }
 }
+
+/* ---------- Einsatz-Anzeigen (Operation Nachtfalke) ---------- */
+body.person-hud .instruments { display: none; }
+#ops-alt { position: absolute; left: max(16px, env(safe-area-inset-left)); top: 36%; transform: translateY(-50%); width: 78px; padding: 8px 6px 10px; border-radius: 12px; background: rgba(10,20,30,.55); text-align: center; font-variant-numeric: tabular-nums; }
+#ops-alt[hidden] { display: none; }
+#ops-alt .cap { font-size: 10px; letter-spacing: 1.5px; opacity: .75; font-weight: 700; }
+#ops-alt .val b { font-size: 26px; font-weight: 800; }
+#ops-alt .val small { font-size: 12px; margin-left: 2px; opacity: .8; }
+#ops-alt .tape { position: relative; margin: 6px auto; width: 14px; height: 150px; border-radius: 7px; background: rgba(255,255,255,.15); overflow: visible; }
+#ops-alt .fill { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 7px; background: linear-gradient(#7fd0ff, #3b8fd9); }
+#ops-alt .mark { position: absolute; left: -6px; right: -6px; height: 2px; background: rgba(255,255,255,.8); }
+#ops-alt .mark span { position: absolute; left: 24px; top: -9px; font-size: 13px; font-style: normal; }
+#ops-alt .mark.flare { background: #ffb347; }
+#ops-alt .vs { font-size: 13px; font-weight: 700; }
+#ops-alt .tag { display: none; margin-top: 6px; padding: 3px 0; border-radius: 6px; background: #ff9b2f; color: #231; font-size: 11px; font-weight: 900; letter-spacing: 1px; animation: blink .5s steps(2) infinite; }
+#ops-alt.flare .tag { display: block; }
+#ops-alt.flare .val b, #ops-alt.low .val b { color: #ffb347; }
+#ops-alt.flare .fill { background: #ff9b2f; }
+#ops-row { display: flex; justify-content: center; gap: 8px; margin: 4px 0; }
+#ops-row > [hidden] { display: none !important; }
+#ops-row .lamp { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 8px; border-radius: 14px; background: rgba(10,20,30,.6); font-weight: 800; }
+#ops-row .lamp i { width: 18px; height: 18px; border-radius: 50%; background: #444; box-shadow: inset 0 0 3px rgba(0,0,0,.6); }
+#ops-row .lamp.red i { background: #ff3b2f; box-shadow: 0 0 12px 3px rgba(255,59,47,.8); }
+#ops-row .lamp.green i { background: #3ddc5a; box-shadow: 0 0 14px 4px rgba(61,220,90,.9); animation: blink .6s steps(2) infinite; }
+#ops-row .lamp .lbl { font-size: 12px; letter-spacing: 1.5px; }
+#ops-row .lamp .km { font-size: 13px; font-weight: 600; opacity: .85; }
+#ops-row .gait { display: inline-flex; gap: 4px; padding: 4px 8px; border-radius: 14px; background: rgba(10,20,30,.6); }
+#ops-row .gait span { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; font-size: 18px; opacity: .35; }
+#ops-row .gait span.on { opacity: 1; background: rgba(255,216,74,.85); }
+#ops-row .gait span.crouch { margin-left: 6px; }
+#ops-row .progress { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 14px; background: rgba(10,20,30,.6); font-weight: 800; font-size: 14px; }
+#ops-row .progress b { display: block; width: 130px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.2); overflow: hidden; }
+#ops-row .progress i { display: block; height: 100%; width: 0; background: #ffd84a; }
+#ops-prompt { position: absolute; left: 50%; bottom: 18%; transform: translateX(-50%); padding: 8px 16px; border-radius: 12px; background: rgba(10,20,30,.7); font-size: 20px; font-weight: 800; white-space: nowrap; }
+#ops-prompt[hidden] { display: none; }
+#ops-prompt kbd { font-size: 16px; padding: 2px 8px; margin-right: 4px; background: #ffd84a; color: #233; border-radius: 6px; }
+#ops-map-btn { position: fixed; z-index: 4; left: 16px; top: 16px; width: 64px; height: 64px; border-radius: 16px; border: 2px solid rgba(255,255,255,.55); background: rgba(20,40,60,.6); color: #fff; font-size: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; padding: 0; cursor: pointer; touch-action: none; }
+#ops-map-btn small { font-size: 10px; font-weight: 700; margin-top: 3px; }
+#ops-map-btn[hidden] { display: none; }
+#ops-map-btn.on { background: rgba(255,216,74,.85); color: #233; }
+body.touch #ops-map-btn { top: auto; left: max(28px, env(safe-area-inset-left)); bottom: calc(max(28px, env(safe-area-inset-bottom)) + 186px); }
+#ops-map { position: fixed; z-index: 5; inset: 6% 6%; display: flex; flex-direction: column; border-radius: 16px; background: rgba(12,22,30,.94); border: 2px solid rgba(255,255,255,.3); color: #fff; overflow: hidden; touch-action: none; }
+#ops-map[hidden] { display: none; }
+#ops-map .head { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 14px 4px; font-size: 18px; }
+#ops-map .head span { font-size: 12px; opacity: .7; }
+#ops-map canvas { flex: 1; width: 100%; min-height: 0; }
+#ops-map .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 6px 14px 10px; font-size: 12px; }
+#ops-map .legend span { display: inline-flex; align-items: center; gap: 6px; }
+#ops-map .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
+#ops-map .legend .me { background: #4fc3ff; }
+#ops-map .legend .goal { border: 2px solid #3ddc5a; box-sizing: border-box; }
+#ops-map .legend .hole { border: 2px solid #ffd84a; box-sizing: border-box; }
+#ops-map .legend .beam { background: rgba(255,230,140,.4); border: 1px dashed #ffe68c; box-sizing: border-box; }
+#ops-map .legend .route { width: 16px; height: 0; border-top: 2px dashed #ff6e5a; border-radius: 0; }
+@media (max-width: 600px) {
+  #ops-alt { top: 40%; width: 66px; }
+  #ops-alt .val b { font-size: 22px; }
+  #ops-alt .tape { height: 120px; }
+  body.touch #ops-map-btn { width: 56px; height: 56px; font-size: 22px; bottom: calc(max(28px, env(safe-area-inset-bottom)) + 152px); }
+  #ops-map { inset: max(70px, calc(env(safe-area-inset-top) + 60px)) 8px 16px; }
+}
+@media (max-height: 500px) {
+  #ops-alt { top: 46%; left: auto; right: max(16px, env(safe-area-inset-right)); }
+  #ops-alt .tape { height: 90px; }
+  #ops-alt .val b { font-size: 20px; }
+  body.touch #ops-map-btn { width: 52px; height: 52px; font-size: 20px; left: calc(max(28px, env(safe-area-inset-left)) + 180px); bottom: max(28px, env(safe-area-inset-bottom)); }
+  #ops-map { inset: 8px 8px; }
+}
+#ops-alt .vs { white-space: nowrap; font-size: 12px; }
+#ops-alt .tag { font-size: 9.5px; letter-spacing: .3px; }

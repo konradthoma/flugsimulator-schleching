@@ -161,6 +161,13 @@ export class Guards {
     this.reset();
   }
 
+  /** Streifenwege und Posten für den Lageplan (u/v); ohne Turmwachen */
+  routesLocal() {
+    if (!this.routeCache) this.routeCache = this.list.filter((g) => !g.tower).map((g) => g.route.map((p) => this.base.local(p.x, p.z)));
+    return this.routeCache;
+  }
+  private routeCache: { u: number; v: number }[][] | null = null;
+
   /** Alle Wachen auf Anfang; shuffle = an zufälligen Stellen ihrer Wege beginnen */
   reset(shuffle = false) {
     this.alarm = false;

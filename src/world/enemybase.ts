@@ -15,6 +15,17 @@ const CENTER = { x: -8700, z: -23900 };
 const DIR_DEG = 150;
 const RUNWAY_LENGTH = 1200;
 const RUNWAY_WIDTH = 40;
+/** Rollwege, Vorfeld, Wartefläche der Alarmrotte, Platz vor den Schutzbauten, Zufahrt zum Tor (u0, u1, v0, v1) */
+const PAVED: [number, number, number, number][] = [
+  [-470, -440, 20, 95],
+  [170, 200, 20, 95],
+  [-320, 230, 95, 160],
+  [-600, -500, -25, 20],
+  [-280, 40, 160, 186],
+  [270, 290, 160, 370],
+];
+/** Reichweite der Suchscheinwerfer um ihren Turm (m) */
+export const BEAM_REACH = 80;
 /** Zaun (in u/v) */
 export const FENCE = { u0: -720, u1: 720, v0: -90, v1: 330 };
 const FENCE_HEIGHT = 3;
@@ -253,12 +264,7 @@ export class EnemyBase {
     const concrete = (color: string, map?: THREE.Texture) => drapeMaterial(new THREE.MeshStandardMaterial({ color: map ? '#ffffff' : color, map, roughness: 0.95 }), 0.5, 0.0016);
     this.flat(-RUNWAY_LENGTH / 2, RUNWAY_LENGTH / 2, -RUNWAY_WIDTH / 2, RUNWAY_WIDTH / 2, concrete('', tex), 0.5);
     const grey = concrete('#6b6e70');
-    this.flat(-470, -440, 20, 95, grey, 0.45); // Rollweg West
-    this.flat(170, 200, 20, 95, grey, 0.45); // Rollweg Ost
-    this.flat(-320, 230, 95, 160, grey, 0.45); // Vorfeld
-    this.flat(-600, -500, -25, 20, grey, 0.4); // Wartefläche der Alarmrotte
-    this.flat(-280, 40, 160, 186, grey, 0.45); // vor den Schutzbauten
-    this.flat(270, 290, 160, FENCE.v1 + 40, grey, 0.45); // Zufahrt zum Tor
+    for (const [u0, u1, v0, v1] of PAVED) this.flat(u0, u1, v0, v1, grey, 0.45);
     // gemähter Rasen innerhalb des Zauns (etwas gelblicher als draußen)
     this.flat(FENCE.u0, FENCE.u1, FENCE.v0, FENCE.v1, drapeMaterial(new THREE.MeshStandardMaterial({ color: '#7c9248', roughness: 1 }), 0.2, 0.001), 0.25);
   }
@@ -448,6 +454,22 @@ export class EnemyBase {
       p.box.off = k === i;
       p.torn.visible = k === i;
     });
+  }
+
+  /** Grundriss für den Lageplan, alles in u/v (u entlang der Bahn, v quer) */
+  layout() {
+    const l = (p: THREE.Vector3) => this.local(p.x, p.z);
+    return {
+      fence: FENCE,
+      gate: GATE,
+      runway: { length: RUNWAY_LENGTH, width: RUNWAY_WIDTH },
+      paved: PAVED,
+      buildings: this.boxes.filter((b) => !b.seeThrough && !b.off && b.u1 - b.u0 > 3),
+      towers: this.towers.map((t) => l(t.pos)),
+      hole: l(this.hole),
+      holeSide: HOLES[this.holeIndex].side,
+      mig: l(this.migSpot),
+    };
   }
 
   /** Anzahl der möglichen Löcher */
