@@ -47,7 +47,7 @@ export class TouchControls {
         <button data-action="release" class="extra" hidden>✂</button>
         <button data-action="drop" class="extra" hidden>💧</button>
         <button data-action="camera">📷</button>
-        <button data-action="assist">Hilfe</button>
+        <button data-action="assist" class="assist on"><small>Flughilfe</small><b>AN</b></button>
         <button data-action="speed" class="speed">1×</button>
         <button data-action="pause">⏸</button>
         <button data-action="restart">↻</button>
@@ -247,6 +247,14 @@ export class TouchControls {
 
   showThrottle(value: number) {
     if (this.throttleFill) this.throttleFill.style.height = `${Math.round(value * 100)}%`;
+  }
+
+  /** Flughilfe-Knopf zeigt, ob sie an ist */
+  setAssist(on: boolean) {
+    const b = document.querySelector<HTMLElement>('#touch [data-action="assist"]');
+    if (!b) return;
+    b.classList.toggle('on', on);
+    b.querySelector('b')!.textContent = on ? 'AN' : 'AUS';
   }
 
   wasPressed(action: 'camera' | 'assist' | 'restart' | 'menu' | 'pause' | 'speed' | 'release' | 'drop' | 'action'): boolean {

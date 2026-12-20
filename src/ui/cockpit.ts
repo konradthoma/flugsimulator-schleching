@@ -45,6 +45,7 @@ export class Cockpit {
   /** Freier Platz links/rechts (Touch-Steuerung) */
   private marginLeft = 0;
   private marginRight = 0;
+  private touch: boolean;
 
   constructor(touch: boolean) {
     this.frame = document.createElement('canvas');
@@ -55,6 +56,7 @@ export class Cockpit {
     this.yawString.id = 'yaw-string';
     document.body.append(this.frame, this.panel, this.yawString);
     this.g = this.panel.getContext('2d')!;
+    this.touch = touch;
     if (touch) {
       this.marginLeft = 230;
       this.marginRight = 130;
@@ -65,8 +67,29 @@ export class Cockpit {
     this.setVisible(false);
   }
 
+  /**
+   * Handy im Hochformat: Joystick und Gasregler liegen unten auf dem Brett,
+   * die Instrumente stehen in einer Reihe darüber.
+   */
+  private get portrait(): boolean {
+    return this.touch && window.innerWidth <= 600 && window.innerHeight > window.innerWidth;
+  }
+
+  /** Höhe der Instrumentenreihe im Hochformat */
+  private get rowHeight(): number {
+    return Math.round(Math.min(118, Math.max(92, window.innerWidth * 0.25)));
+  }
+
+  /** Platz für Joystick und Gasregler unter den Instrumenten (Hochformat) */
+  private get controlsHeight(): number {
+    const slider = document.querySelector('.throttle-slider') as HTMLElement | null;
+    const top = slider && !slider.hidden ? slider.getBoundingClientRect().top : window.innerHeight - 220;
+    return Math.max(150, Math.round(window.innerHeight - top + 8));
+  }
+
   /** Höhe des Instrumentenbretts in CSS-Pixeln */
   get panelHeight(): number {
+    if (this.portrait) return this.rowHeight + this.controlsHeight;
     return Math.round(Math.min(250, Math.max(140, window.innerHeight * 0.27)));
   }
 
@@ -135,6 +158,22 @@ export class Cockpit {
       g.moveTo(W * 0.96, top);
       g.lineTo(W * 0.88, -10);
       g.stroke();
+    } else if (this.portrait) {
+      // Hochformat: schmale Holme ganz am Rand, keine Mittelstrebe (sonst ist die Sicht halbiert)
+      const roof = Math.min(40, H * 0.04);
+      g.fillRect(0, 0, W, roof);
+      g.beginPath();
+      g.moveTo(0, roof);
+      g.lineTo(W * 0.07, roof);
+      g.lineTo(W * 0.015, top + 10);
+      g.lineTo(0, top + 10);
+      g.fill();
+      g.beginPath();
+      g.moveTo(W, roof);
+      g.lineTo(W * 0.93, roof);
+      g.lineTo(W * 0.985, top + 10);
+      g.lineTo(W, top + 10);
+      g.fill();
     } else {
       // Motorflugzeug: Windschutzscheibe mit Mittelstrebe und Dachholm
       g.lineWidth = 22;
@@ -200,6 +239,28 @@ export class Cockpit {
 
     const gauges: ((x: number, y: number, r: number) => void)[] = [];
     const vsRange = d.kind === 'glider' ? 5 : 10;
+    if (this.portrait) {
+      // nur die wichtigsten Instrumente, dafür groß genug zum Ablesen
+      gauges.push((x, y, r) => this.airspeed(x, y, r, d));
+      if (d.kind === 'glider') gauges.push((x, y, r) => this.vario(x, y, r, d.verticalSpeed, vsRange, true));
+      gauges.push((x, y, r) => this.attitude(x, y, r, d));
+      gauges.push((x, y, r) => this.altimeter(x, y, r, d.altitude));
+      if (d.kind !== 'glider') gauges.push((x, y, r) => this.vario(x, y, r, d.verticalSpeed, vsRange, false));
+      if (d.tank !== null) gauges.push((x, y, r) => this.tankGauge(x, y, r, d.tank!));
+      const rh = this.rowHeight;
+      const spacing = (W - 12) / gauges.length;
+      const r = Math.min(rh * 0.42, spacing * 0.45);
+      gauges.forEach((draw, i) => draw(6 + spacing * (i + 0.5), rh * 0.52, r));
+      // Höhe über Grund und Uhr klein zwischen Joystick und Gasregler
+      g.textAlign = 'center';
+      g.fillStyle = d.agl < 100 && !d.onGround ? '#ff6b5b' : 'rgba(243,239,226,.9)';
+      g.font = '700 15px system-ui, sans-serif';
+      g.fillText(`${Math.max(0, Math.round(d.agl))} m über Grund`, W / 2, rh + 22);
+      g.fillStyle = 'rgba(243,239,226,.7)';
+      g.font = '600 12px system-ui, sans-serif';
+      g.fillText(`🕐 ${d.clock}`, W / 2, rh + 42);
+      return;
+    }
     gauges.push((x, y, r) => this.airspeed(x, y, r, d));
     if (d.kind === 'glider') gauges.push((x, y, r) => this.vario(x, y, r, d.verticalSpeed, vsRange, true));
     gauges.push((x, y, r) => this.attitude(x, y, r, d));

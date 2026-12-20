@@ -55,6 +55,8 @@ export class Hud {
   private controls = $('controls');
   private vs = $('hud-vs');
   private throttleLabel = $('hud-throttle-label');
+  /** schmale Leiste fürs Handy im Hochformat */
+  private fs = { speed: $('fs-speed'), agl: $('fs-agl'), vs: $('fs-vs'), hdg: $('fs-hdg'), deg: $('fs-deg') };
 
   show() {
     $('loading').remove();
@@ -71,6 +73,15 @@ export class Hud {
     this.speed.style.color = d.stalled ? '#ff6b5b' : '';
     const vs = Math.round(d.verticalSpeed * 10) / 10;
     this.vs.textContent = d.onGround ? 'am Boden' : `${vs > 0 ? '▲ ' : vs < 0 ? '▼ ' : ''}${Math.abs(vs).toFixed(1)} m/s`;
+    const f = this.fs;
+    f.speed.textContent = this.speed.textContent;
+    f.speed.style.color = this.speed.style.color;
+    f.agl.textContent = this.agl.textContent;
+    f.agl.style.color = this.agl.style.color;
+    f.vs.textContent = d.onGround ? '–' : `${vs > 0 ? '▲' : vs < 0 ? '▼' : ''}${Math.abs(vs).toFixed(1).replace('.', ',')}`;
+    f.vs.style.color = !d.onGround && vs < -10 ? '#ff6b5b' : '';
+    f.hdg.textContent = DIRECTIONS[Math.round(d.heading / 45) % 8];
+    f.deg.textContent = `${Math.round(d.heading)}°`;
   }
 
   /** Zeitraffer-Anzeige (nur sichtbar, wenn schneller als normal) */
