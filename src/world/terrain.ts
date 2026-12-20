@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { hash2, smoothstep, valueNoise } from '../util/noise';
+import { hash2, smoothstepRange, valueNoise } from '../util/noise';
 
 export interface TerrainMeta {
   name: string;
@@ -102,14 +102,6 @@ export class Terrain {
     return new Terrain(decodeHeights(heightBuf, meta), new Uint8Array(landBuf), meta, features);
   }
 
-  get width() {
-    return this.maxX - this.minX;
-  }
-
-  get depth() {
-    return this.maxZ - this.minZ;
-  }
-
   /** Echte Höhe aus den Daten (ohne Randabfall). */
   private rawHeight(x: number, z: number): number {
     const { cols, rows, spacing } = this.meta;
@@ -173,10 +165,10 @@ export class Terrain {
       h = Math.min(h, level - (deep ? 2.5 : 0.4));
     } else if (h > 620) {
       const bumps = (valueNoise(x / 70, z / 70) - 0.5) * 7 + (valueNoise(x / 28, z / 28) - 0.5) * 3;
-      h += bumps * smoothstep(620, 850, h);
+      h += bumps * smoothstepRange(620, 850, h);
     }
     const edgeDist = Math.min(x - this.minX, this.maxX - x, z - this.minZ, this.maxZ - z);
-    const fade = smoothstep(0, EDGE_FADE, edgeDist);
+    const fade = smoothstepRange(0, EDGE_FADE, edgeDist);
     return this.baseHeight + (h - this.baseHeight) * fade;
   }
 
@@ -358,13 +350,13 @@ export class TerrainRenderer {
         out.copy(COLORS.farm[Math.floor(hash2(Math.floor(x / 140 + patch), Math.floor(z / 110)) * 4)]);
         break;
       default:
-        out.copy(COLORS.meadow).lerp(COLORS.meadowDark, smoothstep(0.35, 0.75, patch));
-        if (h > 1380) out.lerp(COLORS.alpine, smoothstep(1380, 1560, h));
+        out.copy(COLORS.meadow).lerp(COLORS.meadowDark, smoothstepRange(0.35, 0.75, patch));
+        if (h > 1380) out.lerp(COLORS.alpine, smoothstepRange(1380, 1560, h));
     }
 
     if (natural) {
-      out.lerp(COLORS.rock, smoothstep(0.62, 0.95, slope + jitter * 0.002));
-      if (h > 1680) out.lerp(COLORS.snow, smoothstep(1680, 1740, h) * (1 - smoothstep(0.6, 0.9, slope)));
+      out.lerp(COLORS.rock, smoothstepRange(0.62, 0.95, slope + jitter * 0.002));
+      if (h > 1680) out.lerp(COLORS.snow, smoothstepRange(1680, 1740, h) * (1 - smoothstepRange(0.6, 0.9, slope)));
     }
 
     const shade = 0.93 + hash2(Math.round(z / 7), Math.round(x / 7)) * 0.14;

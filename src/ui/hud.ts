@@ -1,7 +1,7 @@
-import { fmt1 } from '../game/save';
+import { fmt1 } from '../util/format';
+import { compass8 } from '../util/geo';
 const $ = (id: string) => document.getElementById(id)!;
 
-const DIRECTIONS = ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'];
 
 export interface HudData {
   speed: number; // m/s
@@ -69,7 +69,7 @@ export class Hud {
     this.alt.textContent = String(Math.round(d.altitude));
     this.agl.textContent = String(Math.max(0, Math.round(d.aboveGround)));
     this.agl.style.color = d.aboveGround < 100 ? '#ff6b5b' : '';
-    this.heading.textContent = `${DIRECTIONS[Math.round(d.heading / 45) % 8]} ${Math.round(d.heading)}°`;
+    this.heading.textContent = `${compass8(d.heading)} ${Math.round(d.heading)}°`;
     this.throttle.style.width = `${Math.round(d.throttle * 100)}%`;
     this.speed.style.color = d.stalled ? '#ff6b5b' : '';
     const vs = Math.round(d.verticalSpeed * 10) / 10;
@@ -81,7 +81,7 @@ export class Hud {
     f.agl.style.color = this.agl.style.color;
     f.vs.textContent = d.onGround ? '–' : `${vs > 0 ? '▲' : vs < 0 ? '▼' : ''}${fmt1(Math.abs(vs))}`;
     f.vs.style.color = !d.onGround && vs < -10 ? '#ff6b5b' : '';
-    f.hdg.textContent = DIRECTIONS[Math.round(d.heading / 45) % 8];
+    f.hdg.textContent = compass8(d.heading);
     f.deg.textContent = `${Math.round(d.heading)}°`;
   }
 

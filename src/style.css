@@ -1,104 +1,82 @@
+/*
+ * Aufbau: Grund → HUD → Menü → Touch → Cockpit → Einsatz (Nachtfalke),
+ * danach die Anpassungen je Bildschirmgröße – jede Größe in genau einem Block am Ende.
+ */
+
+/* ---------- Grund ---------- */
+:root {
+  /* Ränder des Handys (Notch, Home-Leiste) */
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+}
 html, body { margin: 0; height: 100%; overflow: hidden; background: #cfe3f2; font-family: system-ui, sans-serif; }
+body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* Ausgeblendet heißt ausgeblendet – egal, was eine andere Regel für display sagt */
+[hidden] { display: none !important; }
 #app canvas { display: block; }
 #loading { position: fixed; inset: 0; display: grid; place-items: center; font-size: 24px; color: #234; }
-#hud { position: fixed; inset: 0; pointer-events: none; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+kbd { background: rgba(255,255,255,.2); border-radius: 4px; padding: 0 5px; font-family: inherit; }
+@keyframes blink { 50% { opacity: .35; } }
+/* Kein Zoomen durch Doppeltippen (iPhone) */
+html, button, input, label, #menu, #menu * { touch-action: manipulation; }
+#menu { touch-action: pan-y; }
+#app canvas, #touch, .stick, .throttle-slider { touch-action: none; }
+
+/* ---------- HUD ---------- */
+#hud { position: fixed; inset: 0; z-index: 2; pointer-events: none; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
 .instruments { position: absolute; top: 16px; left: 16px; background: rgba(20,40,60,.45); padding: 12px 16px; border-radius: 10px; font-size: 18px; line-height: 1.6; min-width: 240px; }
 .instruments span[id] { font-weight: 700; font-variant-numeric: tabular-nums; }
+.instruments .weather-row { font-size: 14px; opacity: .9; }
 .label { display: inline-block; width: 140px; opacity: .8; font-size: 14px; }
 .throttle { display: flex; align-items: center; }
 .bar { width: 100px; height: 10px; background: rgba(255,255,255,.25); border-radius: 5px; overflow: hidden; }
 #hud-throttle { height: 100%; width: 50%; background: #ffcc33; }
+#hud-timescale { margin-top: 2px; color: #ffd84a; font-weight: 700; }
+/* Oben in der Mitte: Punkte bzw. Zeit, Unterzeile, Zielpfeil, Ort */
 #top-center { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); text-align: center; }
+body.touch #top-center { top: max(80px, calc(var(--safe-t) + 70px)); }
 #score { font-size: 34px; font-weight: 800; }
+body.touch #score { font-size: 28px; }
 #score-sub { font-size: 13px; opacity: .9; }
 #coin-pointer { margin-top: 6px; font-size: 15px; font-weight: 600; }
 #coin-arrow { display: inline-block; color: #ffd84a; font-size: 26px; transition: transform .1s linear; }
 #hud-place { margin-top: 4px; font-size: 20px; font-weight: 600; }
 #hud-warning { position: absolute; bottom: 22%; left: 50%; transform: translateX(-50%); max-width: 90%; padding: 8px 16px; border-radius: 12px; background: rgba(40,0,0,.65); text-align: center; font-size: 22px; font-weight: 800; color: #ff7a6a; visibility: hidden; animation: blink .5s steps(2) infinite; }
-@keyframes blink { 50% { opacity: .35; } }
 #hud-popup { position: absolute; top: 30%; width: 100%; text-align: center; font-size: 44px; font-weight: 900; color: #ffd84a; opacity: 0; transition: opacity .6s, transform .6s; }
 #hud-popup.show { opacity: 1; transform: translateY(-20px); transition: none; }
-body.touch #top-center { top: max(80px, calc(env(safe-area-inset-top) + 70px)); }
-body.touch #score { font-size: 28px; }
-@media (max-width: 760px) {
-  #top-center { left: auto; right: 16px; transform: none; text-align: right; top: 16px; }
-  body.touch #top-center { top: 84px; }
-}
+#hud-message { position: absolute; top: 40%; width: 100%; text-align: center; font-size: 36px; font-weight: 800; white-space: pre-line; }
+#controls { position: absolute; bottom: 16px; left: 16px; background: rgba(20,40,60,.45); padding: 10px 14px; border-radius: 10px; font-size: 14px; line-height: 1.7; }
+#controls.hidden { display: none; }
+body.touch #controls { display: none; }
+body.touch .instruments { font-size: 15px; line-height: 1.45; min-width: 0; padding: 8px 12px; top: max(12px, var(--safe-t)); }
+body.touch .label { width: 115px; font-size: 12px; }
+/* Handy im Hochformat: schmale Fluganzeige statt Instrumententafel (siehe max-width: 600px) */
+#flight-strip { display: none; }
 
 /* ---------- Menü ---------- */
 #menu { position: fixed; inset: 0; z-index: 10; overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; background: rgba(15,35,55,.82); color: #fff; text-align: center; padding: 24px 16px; box-sizing: border-box; }
 #menu h1 { margin: 8px 0 4px; font-size: 30px; }
 #menu h2 { font-size: 20px; margin: 18px 0 10px; }
 #menu .coins { font-size: 18px; margin: 0; }
-#menu .cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
-#menu .card { width: 220px; text-align: left; display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 14px; border: 3px solid transparent; background: rgba(255,255,255,.12); color: #fff; font: inherit; cursor: pointer; }
-#menu .card b { font-size: 22px; }
-#menu .card small { opacity: .85; min-height: 36px; }
-#menu .card.selected { border-color: #ffd84a; background: rgba(255,216,74,.18); }
-#menu .stat { font-size: 13px; display: block; }
-#menu .stat i { display: block; height: 8px; margin-top: 3px; border-radius: 4px; background: #ffd84a; }
-#menu .speed { font-weight: 700; }
-#menu .modes { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
-#menu .mode { width: 220px; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 14px; border: 3px solid transparent; background: rgba(255,255,255,.12); color: #fff; font: inherit; cursor: pointer; }
-#menu .mode b { font-size: 19px; }
-#menu .mode small { opacity: .85; }
-#menu .mode.selected { border-color: #ffd84a; background: rgba(255,216,74,.18); }
-#menu .settings { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 8px; text-align: left; font-size: 16px; background: rgba(255,255,255,.08); padding: 12px 18px; border-radius: 14px; }
-#menu .settings label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
-#menu .settings input { width: 22px; height: 22px; accent-color: #ffd84a; }
-#menu .start { position: sticky; bottom: max(12px, env(safe-area-inset-bottom)); box-shadow: 0 4px 16px rgba(0,0,0,.4); margin-top: 20px; font: inherit; font-size: 24px; font-weight: 800; padding: 14px 40px; border-radius: 14px; border: none; background: #ffd84a; color: #233; cursor: pointer; }
-#menu .hint { opacity: .8; font-size: 14px; margin-top: 16px; }
-@media (max-width: 760px), (max-height: 600px) {
-  #menu { padding: 12px 12px 0; }
-  #menu h1 { font-size: 22px; }
-  #menu h2 { font-size: 16px; margin: 10px 0 8px; }
-  #menu .coins { font-size: 14px; }
-  #menu .cards { gap: 8px; }
-  #menu .mode { width: min(46%, 220px); padding: 8px 10px; }
-  #menu .mode b { font-size: 16px; }
-  #menu .settings { font-size: 14px; }
-  #menu .card { width: min(100%, 340px); padding: 10px 12px; gap: 4px; }
-  #menu .card b { font-size: 18px; }
-  #menu .card small { min-height: 0; }
-  #menu .start { font-size: 20px; padding: 12px 32px; margin-top: 12px; }
-  #menu .hint { font-size: 12px; margin: 10px 0 20px; }
-}
-#hud-message { position: absolute; top: 40%; width: 100%; text-align: center; font-size: 36px; font-weight: 800; white-space: pre-line; }
-@media (max-width: 760px) { #hud-message { font-size: 26px; } }
-#controls { position: absolute; bottom: 16px; left: 16px; background: rgba(20,40,60,.45); padding: 10px 14px; border-radius: 10px; font-size: 14px; line-height: 1.7; }
-#controls.hidden { display: none; }
-kbd { background: rgba(255,255,255,.2); border-radius: 4px; padding: 0 5px; font-family: inherit; }
-
-/* ---------- Touch-Steuerung (iPad) ---------- */
-body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-#touch { position: fixed; inset: 0; pointer-events: none; }
-#touch > * { pointer-events: auto; }
-body.touch #controls { display: none; }
-body.touch .instruments { font-size: 15px; line-height: 1.45; min-width: 0; padding: 8px 12px; top: max(12px, env(safe-area-inset-top)); }
-body.touch .label { width: 115px; font-size: 12px; }
-.stick { position: absolute; left: max(28px, env(safe-area-inset-left)); bottom: max(28px, env(safe-area-inset-bottom)); width: 170px; height: 170px; border-radius: 50%; background: rgba(20,40,60,.35); border: 2px solid rgba(255,255,255,.4); display: grid; place-items: center; }
-.knob { width: 70px; height: 70px; border-radius: 50%; background: rgba(255,255,255,.75); box-shadow: 0 2px 8px rgba(0,0,0,.3); }
-.throttle-slider { position: absolute; right: max(32px, env(safe-area-inset-right)); bottom: max(28px, env(safe-area-inset-bottom)); width: 70px; height: 220px; border-radius: 16px; background: rgba(20,40,60,.35); border: 2px solid rgba(255,255,255,.4); overflow: hidden; }
-.throttle-slider .fill { position: absolute; bottom: 0; left: 0; right: 0; background: rgba(255,204,51,.85); }
-.throttle-slider span { position: absolute; top: 8px; width: 100%; text-align: center; color: #fff; font-weight: 700; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
-.buttons { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: flex; gap: 10px; }
-.buttons button { min-width: 56px; height: 56px; border-radius: 14px; border: 2px solid rgba(255,255,255,.5); background: rgba(20,40,60,.45); color: #fff; font-size: 22px; font-weight: 700; }
-.buttons button:active { background: rgba(255,255,255,.35); }
-
-/* ---------- Menü: Reiter, Hangar, Missionen, Rekorde ---------- */
 #menu .coins b { color: #ffd84a; font-size: 1.15em; }
+#menu .menu-body { max-width: 980px; margin: 0 auto; }
 #menu .tabs { display: inline-flex; gap: 4px; margin: 14px 0 4px; padding: 4px; border-radius: 14px; background: rgba(255,255,255,.1); flex-wrap: wrap; justify-content: center; }
 #menu .tabs button { font: inherit; font-size: 16px; font-weight: 700; padding: 8px 16px; border: none; border-radius: 10px; background: transparent; color: #fff; cursor: pointer; }
 #menu .tabs button.selected { background: #ffd84a; color: #233; }
-#menu .menu-body { max-width: 980px; margin: 0 auto; }
 #menu .flash { display: inline-block; margin: 12px 0 0; padding: 8px 16px; border-radius: 12px; background: rgba(61,220,90,.25); font-weight: 700; }
-#menu .missions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
-#menu .mission { width: 300px; text-align: left; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 14px; border: 3px solid transparent; background: rgba(255,255,255,.12); color: #fff; font: inherit; cursor: pointer; }
-#menu .mission b { font-size: 18px; }
-#menu .mission small { opacity: .85; }
-#menu .mission.selected { border-color: #ffd84a; background: rgba(255,216,74,.18); }
-#menu .tags { display: flex; flex-wrap: wrap; gap: 6px; }
-#menu .tags i { font-style: normal; font-size: 13px; font-weight: 700; padding: 2px 8px; border-radius: 8px; background: rgba(0,0,0,.25); }
+/* Auswahl-Kacheln: Fluggeräte, Spielarten, Missionen, Wetter/Startart */
+#menu :is(.card, .mode, .mission, .chip) { border: 3px solid transparent; background: rgba(255,255,255,.12); color: #fff; font: inherit; cursor: pointer; }
+#menu :is(.card, .mode, .mission) { display: flex; flex-direction: column; border-radius: 14px; }
+#menu :is(.card, .mode, .mission, .chip).selected { border-color: #ffd84a; background: rgba(255,216,74,.18); }
+#menu .cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
+#menu .card { width: 220px; text-align: left; gap: 8px; padding: 14px; }
+#menu .card b { font-size: 22px; }
+#menu .card small { opacity: .85; min-height: 36px; }
+#menu .stat { font-size: 13px; display: block; }
+#menu .stat i { display: block; height: 8px; margin-top: 3px; border-radius: 4px; background: #ffd84a; }
+#menu .speed { font-weight: 700; }
 #menu .card.locked { opacity: .8; border-style: dashed; border-color: rgba(255,255,255,.25); cursor: default; }
 #menu .card .buy { margin-top: 4px; padding: 8px 10px; border-radius: 10px; background: #3ddc5a; color: #133; font-weight: 800; text-align: center; cursor: pointer; }
 #menu .card .price { margin-top: 4px; font-weight: 700; }
@@ -106,47 +84,67 @@ body.touch .label { width: 115px; font-size: 12px; }
 #menu .card .owned { margin-top: 4px; font-weight: 700; color: #9ff0b0; }
 #menu .card .toggle { display: flex; gap: 8px; align-items: center; margin-top: 4px; font-weight: 700; cursor: pointer; }
 #menu .card .toggle input { width: 22px; height: 22px; accent-color: #ffd84a; }
+#menu .modes { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+#menu .mode { width: 220px; gap: 4px; padding: 12px 14px; }
+#menu .mode b { font-size: 19px; }
+#menu .mode small { opacity: .85; }
+#menu .missions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+#menu .mission { width: 300px; text-align: left; gap: 6px; padding: 12px 14px; }
+#menu .mission b { font-size: 18px; }
+#menu .mission small { opacity: .85; }
+#menu .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+#menu .tags i { font-style: normal; font-size: 13px; font-weight: 700; padding: 2px 8px; border-radius: 8px; background: rgba(0,0,0,.25); }
+#menu .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+#menu .chip { font-size: 15px; font-weight: 700; padding: 8px 12px; border-radius: 12px; }
+#menu .chip small { display: block; font-weight: 400; font-size: 12px; opacity: .85; }
+#menu .launch .chip { width: 260px; text-align: left; }
+#menu .clock-run { display: inline-flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 15px; cursor: pointer; }
+#menu .clock-run input { width: 20px; height: 20px; accent-color: #ffd84a; }
+#menu .settings { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 8px; text-align: left; font-size: 16px; background: rgba(255,255,255,.08); padding: 12px 18px; border-radius: 14px; }
+#menu .settings label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+#menu .settings input { width: 22px; height: 22px; accent-color: #ffd84a; }
 #menu .link { font: inherit; background: none; border: none; color: #ffd84a; text-decoration: underline; cursor: pointer; padding: 0; }
 #menu .scores { margin: 0 auto; border-collapse: collapse; font-size: 16px; }
 #menu .scores td { padding: 6px 12px; text-align: left; border-bottom: 1px solid rgba(255,255,255,.12); }
 #menu .danger { font: inherit; font-weight: 700; padding: 10px 18px; border-radius: 12px; border: 2px solid #ff7a6a; background: rgba(255,90,70,.15); color: #ffb0a6; cursor: pointer; }
+#menu .start { position: sticky; bottom: max(12px, var(--safe-b)); box-shadow: 0 4px 16px rgba(0,0,0,.4); margin-top: 20px; font: inherit; font-size: 24px; font-weight: 800; padding: 14px 40px; border-radius: 14px; border: none; background: #ffd84a; color: #233; cursor: pointer; }
 #menu .start:disabled { background: #8a929a; color: #eee; cursor: not-allowed; }
+#menu .hint { opacity: .8; font-size: 14px; margin-top: 16px; }
+
+/* ---------- Touch-Steuerung (Handy, iPad) ---------- */
+#touch { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+#touch > * { pointer-events: auto; }
+.stick { position: absolute; left: max(28px, var(--safe-l)); bottom: max(28px, var(--safe-b)); width: 170px; height: 170px; border-radius: 50%; background: rgba(20,40,60,.35); border: 2px solid rgba(255,255,255,.4); display: grid; place-items: center; }
+.knob { width: 70px; height: 70px; border-radius: 50%; background: rgba(255,255,255,.75); box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+.throttle-slider { position: absolute; right: max(32px, var(--safe-r)); bottom: max(28px, var(--safe-b)); width: 70px; height: 220px; border-radius: 16px; background: rgba(20,40,60,.35); border: 2px solid rgba(255,255,255,.4); overflow: hidden; }
+.throttle-slider .fill { position: absolute; bottom: 0; left: 0; right: 0; background: rgba(255,204,51,.85); }
+.throttle-slider span { position: absolute; top: 8px; width: 100%; text-align: center; color: #fff; font-weight: 700; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
 .throttle-slider .mid { display: none; position: absolute; left: 0; right: 0; top: 50%; height: 3px; background: rgba(255,255,255,.85); }
 .throttle-slider.heli .mid { display: block; }
-@media (max-width: 760px), (max-height: 600px) {
-  #menu .tabs button { font-size: 14px; padding: 7px 10px; }
-  #menu .mission { width: min(100%, 340px); padding: 10px 12px; }
-  #menu .mission b { font-size: 16px; }
-  #menu .scores { font-size: 13px; }
-  #menu .scores td { padding: 5px 6px; }
-}
-@media (max-width: 760px) {
-  .instruments { font-size: 14px; line-height: 1.45; min-width: 0; padding: 8px 10px; }
-  .label { width: 100px; font-size: 12px; }
-  #top-center { max-width: calc(100vw - 250px); }
-  #score-sub { font-size: 12px; }
-  #hud-place { font-size: 16px; }
-}
-@media (max-width: 600px) {
-  body.touch .buttons { gap: 6px; left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); justify-content: flex-end; }
-  body.touch .buttons button { min-width: 46px; height: 46px; font-size: 18px; border-radius: 12px; }
-  body.touch .instruments { top: calc(max(12px, env(safe-area-inset-top)) + 56px); font-size: 13px; }
-  body.touch #top-center { top: calc(max(12px, env(safe-area-inset-top)) + 60px); }
-  .stick { width: 140px; height: 140px; }
-  .knob { width: 58px; height: 58px; }
-  .throttle-slider { width: 62px; height: 190px; }
-}
-
-/* Kein Zoomen durch Doppeltippen (iPhone) */
-html, button, input, label, #menu, #menu * { touch-action: manipulation; }
-#menu { touch-action: pan-y; }
-#app canvas, #touch, .stick, .throttle-slider { touch-action: none; }
-#hud-timescale { margin-top: 2px; color: #ffd84a; font-weight: 700; }
+.buttons { position: absolute; top: max(12px, var(--safe-t)); right: max(12px, var(--safe-r)); display: flex; gap: 10px; }
+.buttons button { min-width: 56px; height: 56px; border-radius: 14px; border: 2px solid rgba(255,255,255,.5); background: rgba(20,40,60,.45); color: #fff; font-size: 22px; font-weight: 700; }
+.buttons button:active { background: rgba(255,255,255,.35); }
 .buttons button.speed { font-size: 17px; }
+.buttons button.extra { background: rgba(30,110,200,.6); }
+/* Flughilfe-Knopf: Name und Zustand */
+.buttons button.assist { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; padding: 0 6px; min-width: 70px; }
+.buttons button.assist small { font-size: 11px; font-weight: 600; }
+.buttons button.assist b { font-size: 15px; }
+.buttons button.assist.on { background: rgba(40,160,80,.7); }
+/* Aktionsknopf (springen, Schirm, einsteigen) mit Beschriftung */
+.action-btn { position: absolute; right: calc(max(32px, var(--safe-r)) + 92px); bottom: max(40px, var(--safe-b)); width: 92px; height: 92px; border-radius: 50%; border: 3px solid rgba(255,255,255,.7); background: rgba(40,150,70,.7); color: #fff; font-size: 40px; font-weight: 800; box-shadow: 0 4px 14px rgba(0,0,0,.35); touch-action: none; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; padding: 0; }
+.action-btn:active { background: rgba(255,255,255,.45); }
+.action-btn small { font-size: 11px; font-weight: 700; margin-top: 4px; letter-spacing: .2px; }
+/* Aktionsknopf rückt nach rechts, wenn der Regler fehlt (Springer) */
+#touch.person-air .action-btn { right: max(24px, var(--safe-r)); }
+#touch.person-foot .action-btn { right: calc(max(24px, var(--safe-r)) + 92px); }
+/* Springer zu Fuß: Renn- und Duckknopf statt Regler */
+.person-btns { position: absolute; right: max(24px, var(--safe-r)); bottom: max(28px, var(--safe-b)); display: flex; flex-direction: column; gap: 14px; }
+.person-btns button { width: 78px; height: 78px; border-radius: 50%; border: 2px solid rgba(255,255,255,.55); background: rgba(20,40,60,.5); color: #fff; font-size: 30px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; padding: 0; touch-action: none; }
+.person-btns button small { font-size: 11px; font-weight: 700; margin-top: 3px; }
+.person-btns button.on { background: rgba(255,204,51,.85); color: #233; border-color: #fff; }
 
 /* ---------- Cockpit ---------- */
-#hud { z-index: 2; }
-#touch { z-index: 3; }
 #cockpit-frame { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
 #cockpit-panel { position: fixed; left: 0; bottom: 0; width: 100%; pointer-events: none; z-index: 1; }
 #yaw-string { position: fixed; top: 21%; left: 50%; width: 3px; height: 54px; border-radius: 2px; background: linear-gradient(#c22, #ff5a3a); transform-origin: 50% 0; pointer-events: none; z-index: 1; box-shadow: 0 0 2px rgba(0,0,0,.5); }
@@ -155,82 +153,17 @@ body.cockpit .instruments { display: none; }
 body.cockpit #controls { display: none; }
 body.cockpit #hud-message { top: 28%; }
 body.cockpit #hud-warning { bottom: 36%; }
-.instruments .weather-row { font-size: 14px; opacity: .9; }
 
-/* ---------- Menü: Wetter, Tageszeit, Startart ---------- */
-#menu .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-#menu .chip { font: inherit; font-size: 15px; font-weight: 700; padding: 8px 12px; border-radius: 12px; border: 3px solid transparent; background: rgba(255,255,255,.12); color: #fff; cursor: pointer; }
-#menu .chip.selected { border-color: #ffd84a; background: rgba(255,216,74,.18); }
-#menu .chip small { display: block; font-weight: 400; font-size: 12px; opacity: .85; }
-#menu .launch .chip { width: 260px; text-align: left; }
-#menu .clock-run { display: inline-flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 15px; cursor: pointer; }
-#menu .clock-run input { width: 20px; height: 20px; accent-color: #ffd84a; }
-.buttons button.extra { background: rgba(30,110,200,.6); }
-@media (max-width: 760px), (max-height: 600px) {
-  #menu .chip { font-size: 13px; padding: 6px 9px; }
-  #menu .launch .chip { width: min(100%, 300px); }
-}
-
-/* Operation Nachtfalke: Aufmerksamkeit der Wachen und Aktionsknopf */
+/* ---------- Einsatz-Anzeigen (Operation Nachtfalke) ---------- */
+body.person-hud .instruments { display: none; }
+/* Aufmerksamkeit der Wachen */
 #stealth { display: inline-flex; align-items: center; gap: 8px; margin: 6px auto 2px; padding: 4px 10px; border-radius: 12px; background: rgba(10,20,30,.55); }
-#stealth[hidden] { display: none; }
 #stealth span { font-size: 20px; }
 #stealth b { display: block; width: 140px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.2); overflow: hidden; }
 #stealth i { display: block; height: 100%; width: 0; transition: width .15s, background .3s; }
 #stealth.alarm { animation: blink .5s steps(2) infinite; }
-.action-btn { position: absolute; right: calc(max(32px, env(safe-area-inset-right)) + 92px); bottom: max(40px, env(safe-area-inset-bottom)); width: 92px; height: 92px; border-radius: 50%; border: 3px solid rgba(255,255,255,.7); background: rgba(40,150,70,.7); color: #fff; font-size: 40px; font-weight: 800; box-shadow: 0 4px 14px rgba(0,0,0,.35); touch-action: none; }
-.action-btn[hidden] { display: none; }
-.action-btn:active { background: rgba(255,255,255,.45); }
-.throttle-slider.person::before, .throttle-slider.person::after { content: ''; position: absolute; left: 0; right: 0; height: 2px; background: rgba(255,255,255,.7); }
-.throttle-slider.person::before { top: 28%; }
-.throttle-slider.person::after { top: 66%; }
-@media (max-height: 500px) {
-  .action-btn { width: 76px; height: 76px; font-size: 32px; right: calc(max(32px, env(safe-area-inset-right)) + 80px); bottom: max(24px, env(safe-area-inset-bottom)); }
-  #stealth b { width: 100px; }
-}
-
-/* Springer am Handy: Beschriftung am Aktionsknopf, Renn- und Duckknopf statt Tempo-Regler */
-.throttle-slider[hidden] { display: none; }
-.action-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; padding: 0; }
-.action-btn small { font-size: 11px; font-weight: 700; margin-top: 4px; letter-spacing: .2px; }
-.person-btns { position: absolute; right: max(24px, env(safe-area-inset-right)); bottom: max(28px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; }
-.person-btns[hidden] { display: none; }
-.person-btns button { width: 78px; height: 78px; border-radius: 50%; border: 2px solid rgba(255,255,255,.55); background: rgba(20,40,60,.5); color: #fff; font-size: 30px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; padding: 0; touch-action: none; }
-.person-btns button small { font-size: 11px; font-weight: 700; margin-top: 3px; }
-.person-btns button.on { background: rgba(255,204,51,.85); color: #233; border-color: #fff; }
-@media (max-height: 500px) {
-  .person-btns { gap: 8px; bottom: max(16px, env(safe-area-inset-bottom)); }
-  .person-btns button { width: 64px; height: 64px; font-size: 24px; }
-  .action-btn small { font-size: 10px; }
-}
-
-/* Handy im Hochformat: Meldungen kompakt in einem Kasten statt quer über den ganzen Bildschirm */
-@media (max-width: 600px) {
-  body.touch #hud-message:not(:empty) { top: 30%; left: 5%; right: 5%; width: auto; font-size: 19px; line-height: 1.3; padding: 10px 14px; border-radius: 14px; background: rgba(10,20,30,.6); }
-  /* Springer: keine Instrumententafel (Höhe steht im Text), Anzeige oben mittig */
-  body.touch.person-hud .instruments { display: none; }
-  body.touch.person-hud #top-center { left: 50%; right: auto; transform: translateX(-50%); text-align: center; width: 94vw; max-width: 94vw; }
-  body.touch.person-hud #score-sub { font-size: 14px; }
-}
-@media (max-height: 500px) {
-  body.touch #hud-message:not(:empty) { top: 34%; left: 18%; right: 18%; width: auto; font-size: 22px; line-height: 1.3; padding: 10px 14px; border-radius: 14px; background: rgba(10,20,30,.55); }
-}
-/* Aktionsknopf rückt nach rechts, wenn der Regler fehlt (Springer) */
-#touch.person-air .action-btn { right: max(24px, env(safe-area-inset-right)); }
-#touch.person-foot .action-btn { right: calc(max(24px, env(safe-area-inset-right)) + 92px); }
-@media (max-width: 600px) {
-  .action-btn { width: 80px; height: 80px; font-size: 34px; }
-  #touch.person-foot .action-btn { right: calc(max(24px, env(safe-area-inset-right)) + 90px); bottom: max(60px, env(safe-area-inset-bottom)); }
-  .person-btns button { width: 72px; height: 72px; font-size: 27px; }
-}
-@media (max-height: 500px) {
-  #touch.person-foot .action-btn { right: calc(max(24px, env(safe-area-inset-right)) + 76px); }
-}
-
-/* ---------- Einsatz-Anzeigen (Operation Nachtfalke) ---------- */
-body.person-hud .instruments { display: none; }
-#ops-alt { position: absolute; left: max(16px, env(safe-area-inset-left)); top: 36%; transform: translateY(-50%); width: 78px; padding: 8px 6px 10px; border-radius: 12px; background: rgba(10,20,30,.55); text-align: center; font-variant-numeric: tabular-nums; }
-#ops-alt[hidden] { display: none; }
+/* Höhenband beim Springen */
+#ops-alt { position: absolute; left: max(16px, var(--safe-l)); top: 36%; transform: translateY(-50%); width: 78px; padding: 8px 6px 10px; border-radius: 12px; background: rgba(10,20,30,.55); text-align: center; font-variant-numeric: tabular-nums; }
 #ops-alt .cap { font-size: 10px; letter-spacing: 1.5px; opacity: .75; font-weight: 700; }
 #ops-alt .val b { font-size: 26px; font-weight: 800; }
 #ops-alt .val small { font-size: 12px; margin-left: 2px; opacity: .8; }
@@ -239,13 +172,13 @@ body.person-hud .instruments { display: none; }
 #ops-alt .mark { position: absolute; left: -6px; right: -6px; height: 2px; background: rgba(255,255,255,.8); }
 #ops-alt .mark span { position: absolute; left: 24px; top: -9px; font-size: 13px; font-style: normal; }
 #ops-alt .mark.flare { background: #ffb347; }
-#ops-alt .vs { font-size: 13px; font-weight: 700; }
-#ops-alt .tag { display: none; margin-top: 6px; padding: 3px 0; border-radius: 6px; background: #ff9b2f; color: #231; font-size: 11px; font-weight: 900; letter-spacing: 1px; animation: blink .5s steps(2) infinite; }
+#ops-alt .vs { font-size: 12px; font-weight: 700; white-space: nowrap; }
+#ops-alt .tag { display: none; margin-top: 6px; padding: 3px 0; border-radius: 6px; background: #ff9b2f; color: #231; font-size: 9.5px; font-weight: 900; letter-spacing: .3px; animation: blink .5s steps(2) infinite; }
 #ops-alt.flare .tag { display: block; }
 #ops-alt.flare .val b, #ops-alt.low .val b { color: #ffb347; }
 #ops-alt.flare .fill { background: #ff9b2f; }
+/* Lampe, Gangart, Fortschritt */
 #ops-row { display: flex; justify-content: center; gap: 8px; margin: 4px 0; }
-#ops-row > [hidden] { display: none !important; }
 #ops-row .lamp { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 8px; border-radius: 14px; background: rgba(10,20,30,.6); font-weight: 800; }
 #ops-row .lamp i { width: 18px; height: 18px; border-radius: 50%; background: #444; box-shadow: inset 0 0 3px rgba(0,0,0,.6); }
 #ops-row .lamp.red i { background: #ff3b2f; box-shadow: 0 0 12px 3px rgba(255,59,47,.8); }
@@ -260,15 +193,13 @@ body.person-hud .instruments { display: none; }
 #ops-row .progress b { display: block; width: 130px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.2); overflow: hidden; }
 #ops-row .progress i { display: block; height: 100%; width: 0; background: #ffd84a; }
 #ops-prompt { position: absolute; left: 50%; bottom: 18%; transform: translateX(-50%); padding: 8px 16px; border-radius: 12px; background: rgba(10,20,30,.7); font-size: 20px; font-weight: 800; white-space: nowrap; }
-#ops-prompt[hidden] { display: none; }
 #ops-prompt kbd { font-size: 16px; padding: 2px 8px; margin-right: 4px; background: #ffd84a; color: #233; border-radius: 6px; }
+/* Lageplan */
 #ops-map-btn { position: fixed; z-index: 4; left: 16px; top: 16px; width: 64px; height: 64px; border-radius: 16px; border: 2px solid rgba(255,255,255,.55); background: rgba(20,40,60,.6); color: #fff; font-size: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; padding: 0; cursor: pointer; touch-action: none; }
 #ops-map-btn small { font-size: 10px; font-weight: 700; margin-top: 3px; }
-#ops-map-btn[hidden] { display: none; }
 #ops-map-btn.on { background: rgba(255,216,74,.85); color: #233; }
-body.touch #ops-map-btn { top: auto; left: max(28px, env(safe-area-inset-left)); bottom: calc(max(28px, env(safe-area-inset-bottom)) + 186px); }
+body.touch #ops-map-btn { top: auto; left: max(28px, var(--safe-l)); bottom: calc(max(28px, var(--safe-b)) + 186px); }
 #ops-map { position: fixed; z-index: 5; inset: 6% 6%; display: flex; flex-direction: column; border-radius: 16px; background: rgba(12,22,30,.94); border: 2px solid rgba(255,255,255,.3); color: #fff; overflow: hidden; touch-action: none; }
-#ops-map[hidden] { display: none; }
 #ops-map .head { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 14px 4px; font-size: 18px; }
 #ops-map .head span { font-size: 12px; opacity: .7; }
 #ops-map canvas { flex: 1; width: 100%; min-height: 0; }
@@ -280,45 +211,96 @@ body.touch #ops-map-btn { top: auto; left: max(28px, env(safe-area-inset-left));
 #ops-map .legend .hole { border: 2px solid #ffd84a; box-sizing: border-box; }
 #ops-map .legend .beam { background: rgba(255,230,140,.4); border: 1px dashed #ffe68c; box-sizing: border-box; }
 #ops-map .legend .route { width: 16px; height: 0; border-top: 2px dashed #ff6e5a; border-radius: 0; }
-@media (max-width: 600px) {
-  #ops-alt { top: 40%; width: 66px; }
-  #ops-alt .val b { font-size: 22px; }
-  #ops-alt .tape { height: 120px; }
-  body.touch #ops-map-btn { width: 56px; height: 56px; font-size: 22px; bottom: calc(max(28px, env(safe-area-inset-bottom)) + 152px); }
-  #ops-map { inset: max(70px, calc(env(safe-area-inset-top) + 60px)) 8px 16px; }
-}
-@media (max-height: 500px) {
-  #ops-alt { top: 46%; left: auto; right: max(16px, env(safe-area-inset-right)); }
-  #ops-alt .tape { height: 90px; }
-  #ops-alt .val b { font-size: 20px; }
-  body.touch #ops-map-btn { width: 52px; height: 52px; font-size: 20px; left: calc(max(28px, env(safe-area-inset-left)) + 180px); bottom: max(28px, env(safe-area-inset-bottom)); }
-  #ops-map { inset: 8px 8px; }
-}
-#ops-alt .vs { white-space: nowrap; font-size: 12px; }
-#ops-alt .tag { font-size: 9.5px; letter-spacing: .3px; }
 
-/* ---------- Handy im Hochformat: schmale Fluganzeige statt Instrumententafel ---------- */
-#flight-strip { display: none; }
+/* ======================================================================
+ * Anpassungen je Bildschirmgröße
+ * ====================================================================== */
+
+/* Schmal oder niedrig: kompaktes Menü */
+@media (max-width: 760px), (max-height: 600px) {
+  #menu { padding: 12px 12px 0; }
+  #menu h1 { font-size: 22px; }
+  #menu h2 { font-size: 16px; margin: 10px 0 8px; }
+  #menu .coins { font-size: 14px; }
+  #menu .tabs button { font-size: 14px; padding: 7px 10px; }
+  #menu .cards { gap: 8px; }
+  #menu .card { width: min(100%, 340px); padding: 10px 12px; gap: 4px; }
+  #menu .card b { font-size: 18px; }
+  #menu .card small { min-height: 0; }
+  #menu .mode { width: min(46%, 220px); padding: 8px 10px; }
+  #menu .mode b { font-size: 16px; }
+  #menu .mission { width: min(100%, 340px); padding: 10px 12px; }
+  #menu .mission b { font-size: 16px; }
+  #menu .chip { font-size: 13px; padding: 6px 9px; }
+  #menu .launch .chip { width: min(100%, 300px); }
+  #menu .settings { font-size: 14px; }
+  #menu .scores { font-size: 13px; }
+  #menu .scores td { padding: 5px 6px; }
+  #menu .start { font-size: 20px; padding: 12px 32px; margin-top: 12px; }
+  #menu .hint { font-size: 12px; margin: 10px 0 20px; }
+}
+
+/* Schmal: kleinere Anzeigen, Punkte rechts oben */
+@media (max-width: 760px) {
+  .instruments { font-size: 14px; line-height: 1.45; min-width: 0; padding: 8px 10px; }
+  .label { width: 100px; font-size: 12px; }
+  #top-center { left: auto; right: 16px; transform: none; text-align: right; top: 16px; max-width: calc(100vw - 250px); }
+  body.touch #top-center { top: 84px; }
+  #score-sub { font-size: 12px; }
+  #hud-place { font-size: 16px; }
+  #hud-message { font-size: 26px; }
+}
+
+/* Handy im Hochformat */
 @media (max-width: 600px) {
+  /* Fluganzeige als schmaler Streifen statt Instrumententafel */
   body.touch:not(.person-hud) .instruments { display: none; }
-  body.touch:not(.person-hud):not(.cockpit) #flight-strip { display: flex; position: absolute; left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 54px); gap: 6px; }
+  body.touch:not(.person-hud):not(.cockpit) #flight-strip { display: flex; position: absolute; left: max(8px, var(--safe-l)); right: max(8px, var(--safe-r)); top: calc(max(12px, var(--safe-t)) + 54px); gap: 6px; }
   #flight-strip > div { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 4px 2px 5px; border-radius: 10px; background: rgba(10,20,30,.5); line-height: 1.1; font-variant-numeric: tabular-nums; }
   #flight-strip span { font-size: 10px; letter-spacing: .4px; opacity: .75; text-transform: uppercase; }
   #flight-strip b { font-size: 21px; font-weight: 800; }
   #flight-strip small { font-size: 11px; opacity: .8; }
-  /* Missionsziel und Zeit mittig darunter */
-  body.touch:not(.person-hud) #top-center { left: 50%; right: auto; transform: translateX(-50%); text-align: center; width: 94vw; max-width: 94vw; top: calc(max(12px, env(safe-area-inset-top)) + 124px); }
-  body.touch.cockpit #top-center { top: calc(max(12px, env(safe-area-inset-top)) + 60px); }
+  /* Oben in der Mitte: Missionsziel und Zeit unter dem Streifen, beim Springer oben, im Cockpit unter den Knöpfen */
+  body.touch #top-center { top: calc(max(12px, var(--safe-t)) + 60px); }
+  body.touch.person-hud #top-center { left: 50%; right: auto; transform: translateX(-50%); text-align: center; width: 94vw; max-width: 94vw; }
+  body.touch.person-hud #score-sub { font-size: 14px; }
+  body.touch:not(.person-hud) #top-center { left: 50%; right: auto; transform: translateX(-50%); text-align: center; width: 94vw; max-width: 94vw; top: calc(max(12px, var(--safe-t)) + 124px); }
+  body.touch.cockpit #top-center { top: calc(max(12px, var(--safe-t)) + 60px); }
   body.touch:not(.person-hud) #score { font-size: 24px; }
   body.touch:not(.person-hud) #hud-place { font-size: 15px; }
-  body.touch .buttons button { min-width: 44px; height: 44px; }
-}
-/* Flughilfe-Knopf: Name und Zustand */
-.buttons button.assist { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; padding: 0 6px; min-width: 70px; }
-.buttons button.assist small { font-size: 11px; font-weight: 600; }
-.buttons button.assist b { font-size: 15px; }
-.buttons button.assist.on { background: rgba(40,160,80,.7); }
-@media (max-width: 600px) {
+  /* Meldungen kompakt in einem Kasten statt quer über den ganzen Bildschirm */
+  body.touch #hud-message:not(:empty) { top: 30%; left: 5%; right: 5%; width: auto; font-size: 19px; line-height: 1.3; padding: 10px 14px; border-radius: 14px; background: rgba(10,20,30,.6); }
+  /* Knöpfe */
+  body.touch .buttons { gap: 6px; left: max(8px, var(--safe-l)); right: max(8px, var(--safe-r)); justify-content: flex-end; }
+  body.touch .buttons button { min-width: 44px; height: 44px; font-size: 18px; border-radius: 12px; }
   body.touch .buttons button.assist { min-width: 60px; padding: 0 3px; }
   body.touch .buttons button.assist small { font-size: 10px; }
+  .stick { width: 140px; height: 140px; }
+  .knob { width: 58px; height: 58px; }
+  .throttle-slider { width: 62px; height: 190px; }
+  .action-btn { width: 80px; height: 80px; font-size: 34px; }
+  #touch.person-foot .action-btn { right: calc(max(24px, var(--safe-r)) + 90px); bottom: max(60px, var(--safe-b)); }
+  .person-btns button { width: 72px; height: 72px; font-size: 27px; }
+  /* Einsatz */
+  #ops-alt { top: 40%; width: 66px; }
+  #ops-alt .val b { font-size: 22px; }
+  #ops-alt .tape { height: 120px; }
+  body.touch #ops-map-btn { width: 56px; height: 56px; font-size: 22px; bottom: calc(max(28px, var(--safe-b)) + 152px); }
+  #ops-map { inset: max(70px, calc(var(--safe-t) + 60px)) 8px 16px; }
+}
+
+/* Handy im Querformat */
+@media (max-height: 500px) {
+  body.touch #hud-message:not(:empty) { top: 34%; left: 18%; right: 18%; width: auto; font-size: 22px; line-height: 1.3; padding: 10px 14px; border-radius: 14px; background: rgba(10,20,30,.55); }
+  .action-btn { width: 76px; height: 76px; font-size: 32px; right: calc(max(32px, var(--safe-r)) + 80px); bottom: max(24px, var(--safe-b)); }
+  .action-btn small { font-size: 10px; }
+  #touch.person-foot .action-btn { right: calc(max(24px, var(--safe-r)) + 76px); }
+  .person-btns { gap: 8px; bottom: max(16px, var(--safe-b)); }
+  .person-btns button { width: 64px; height: 64px; font-size: 24px; }
+  #stealth b { width: 100px; }
+  #ops-alt { top: 46%; left: auto; right: max(16px, var(--safe-r)); }
+  #ops-alt .tape { height: 90px; }
+  #ops-alt .val b { font-size: 20px; }
+  body.touch #ops-map-btn { width: 52px; height: 52px; font-size: 20px; left: calc(max(28px, var(--safe-l)) + 180px); bottom: max(28px, var(--safe-b)); }
+  #ops-map { inset: 8px 8px; }
 }

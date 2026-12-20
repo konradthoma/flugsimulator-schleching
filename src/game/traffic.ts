@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { Terrain } from '../world/terrain';
-import { PLANES, PlaneModel } from '../vehicles/plane';
+import { PLANES } from '../vehicles/plane';
+import type { VehicleModel } from '../vehicles/vehicle';
 import { seededRandom } from '../util/noise';
 
 interface TrafficPlane {
-  model: PlaneModel;
+  model: VehicleModel;
   center: THREE.Vector2;
   radius: number;
   altitude: number;

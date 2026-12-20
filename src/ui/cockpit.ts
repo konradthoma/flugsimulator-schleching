@@ -35,7 +35,10 @@ export class Cockpit {
   private g: CanvasRenderingContext2D;
   private yawString: HTMLDivElement;
   private kind: VehicleKind | null = null;
-  private visible = false;
+  private shown = false;
+  get visible() {
+    return this.shown;
+  }
   private width = 0;
   private height = 0;
   private dpr = 1;
@@ -100,7 +103,7 @@ export class Cockpit {
   }
 
   setVisible(on: boolean) {
-    this.visible = on;
+    this.shown = on;
     this.frame.hidden = this.panel.hidden = !on;
     this.yawString.hidden = !on || this.kind !== 'glider';
     document.body.classList.toggle('cockpit', on);
@@ -109,8 +112,8 @@ export class Cockpit {
 
   setKind(kind: VehicleKind) {
     this.kind = kind;
-    this.yawString.hidden = !this.visible || kind !== 'glider';
-    if (this.visible) this.layout();
+    this.yawString.hidden = !this.shown || kind !== 'glider';
+    if (this.shown) this.layout();
   }
 
   private layout() {
@@ -220,7 +223,7 @@ export class Cockpit {
   }
 
   update(d: CockpitData, dt: number) {
-    if (!this.visible) return;
+    if (!this.shown) return;
     if (d.kind !== this.kind) this.setKind(d.kind);
     // Variometer-Mittelwert über ca. 20 s
     const k = Math.min(1, dt / 20);

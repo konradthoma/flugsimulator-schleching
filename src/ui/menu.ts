@@ -1,5 +1,6 @@
 import { getVehicle, UPGRADES, VEHICLES, VehicleStats } from '../vehicles';
-import { formatTime, GameMode, resetSave, SaveData, ScoreEntry, Settings, writeSave } from '../game/save';
+import { formatTime } from '../util/format';
+import { GameMode, resetSave, SaveData, ScoreEntry, Settings, writeSave } from '../game/save';
 import type { Mission } from '../game/missions';
 import { TIMES, WEATHER, weatherInfo, WeatherKind, formatClock } from '../world/weather';
 import type { LaunchKind } from '../game/launch';

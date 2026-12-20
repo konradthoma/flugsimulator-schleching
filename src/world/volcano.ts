@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { radialTexture } from '../util/textures';
 import { Terrain } from './terrain';
 import { highestNear } from './places';
 import { drapeMaterial } from './mapfeatures';
@@ -27,7 +28,6 @@ interface Puff {
   life: number;
   size: number;
   grow: number;
-  hot: boolean;
 }
 
 interface Bomb {
@@ -243,9 +243,10 @@ export class Volcano {
   /** Höhe des Kraterkegels (oder -Infinity außerhalb) */
   private coneHeight(x: number, z: number): number {
     const d = Math.hypot(x - this.crater.x, z - this.crater.z);
-    if (d > CONE_OUTER) return -Infinity;
+    // kleine Toleranz: der äußerste Ring des Kegels liegt durch Rundung sonst knapp außerhalb (→ -Infinity in der Geometrie)
+    if (d > CONE_OUTER + 0.01) return -Infinity;
     const ground = this.terrain.heightAt(x, z);
-    const f = Math.max(0, (d - CONE_RIM) / (CONE_OUTER - CONE_RIM));
+    const f = Math.min(1, Math.max(0, (d - CONE_RIM) / (CONE_OUTER - CONE_RIM)));
     const rim = this.crater.y + 28;
     return Math.max(ground - 2, rim + (ground - 3 - rim) * Math.pow(f, 0.6));
   }
@@ -457,7 +458,6 @@ export class Volcano {
       life: 32 + r() * 14,
       size: 45 + r() * 35,
       grow: 7 + r() * 5,
-      hot: true,
     });
   }
 
@@ -529,7 +529,7 @@ export class Volcano {
 
   private addTrail(pos: THREE.Vector3, size: number, life: number, vel?: THREE.Vector3) {
     if (this.trails.length >= this.trailMesh.instanceMatrix.count) this.trails.shift();
-    this.trails.push({ pos: pos.clone(), vel: vel ?? new THREE.Vector3(0, 2, 0), age: 0, life, size, grow: size * 0.9, hot: false });
+    this.trails.push({ pos: pos.clone(), vel: vel ?? new THREE.Vector3(0, 2, 0), age: 0, life, size, grow: size * 0.9 });
   }
 
   private simulateBombs(dt: number) {
@@ -579,14 +579,12 @@ function hash(n: number) {
 }
 
 function glowTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 128;
-  const g = canvas.getContext('2d')!;
-  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  grad.addColorStop(0, 'rgba(255,220,150,1)');
-  grad.addColorStop(0.3, 'rgba(255,130,50,0.6)');
-  grad.addColorStop(1, 'rgba(255,80,20,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 128, 128);
-  return new THREE.CanvasTexture(canvas);
+  return radialTexture(
+    [
+      [0, 'rgba(255,220,150,1)'],
+      [0.3, 'rgba(255,130,50,0.6)'],
+      [1, 'rgba(255,80,20,0)'],
+    ],
+    128,
+  );
 }

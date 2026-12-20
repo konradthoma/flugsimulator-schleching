@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { LAND, Terrain } from '../world/terrain';
-import { glowTexture } from '../world/nightlights';
+import { glowTexture } from '../util/textures';
 import { seededRandom } from '../util/noise';
-import type { Mission } from './missions';
+import type { Mission, MissionEvent } from './missions';
+import { headingOf } from '../util/geo';
 
 interface Hotspot {
   pos: THREE.Vector3;
@@ -13,7 +14,8 @@ interface Hotspot {
   phase: number;
 }
 
-export type FireEvent = { type: 'step'; text: string } | { type: 'done'; time: number } | { type: 'fail'; reason: string };
+/** Gleiche Ereignisse wie bei den anderen Missionen */
+export type FireEvent = MissionEvent;
 
 const WATER_POOL = 520;
 const SMOKE_POOL = 320;
@@ -104,7 +106,7 @@ export class FireMission {
       maxH = Math.max(maxH, t.heightAt(p.x, p.z));
     }
     start.y = maxH + 320;
-    const heading = Math.atan2(-(this.scoopPoint.x - start.x), -(this.scoopPoint.z - start.z));
+    const heading = headingOf(this.scoopPoint.x - start.x, this.scoopPoint.z - start.z);
     this.mission = {
       id: 'loeschflug',
       name: '🔥 Waldbrand löschen',

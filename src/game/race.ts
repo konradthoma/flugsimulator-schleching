@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Terrain } from '../world/terrain';
+import { headingOf } from '../util/geo';
 
 interface Ring {
   center: THREE.Vector3;
@@ -59,7 +60,7 @@ export class Race {
     const dir = first.normal.clone().setY(0).normalize();
     this.startPosition.copy(first.center).addScaledVector(dir, -700);
     this.startPosition.y = Math.max(first.center.y + 20, terrain.heightAt(this.startPosition.x, this.startPosition.z) + 120);
-    this.startHeading = Math.atan2(-dir.x, -dir.z);
+    this.startHeading = headingOf(dir.x, dir.z);
     this.reset();
   }
 

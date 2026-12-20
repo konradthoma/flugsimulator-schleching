@@ -35,7 +35,8 @@ export function seededRandom(seed: number) {
   };
 }
 
-export function smoothstep(edge0: number, edge1: number, x: number) {
+/** Weicher Übergang von 0 (bei edge0) zu 1 (bei edge1). Achtung: andere Reihenfolge als THREE.MathUtils.smoothstep(x, min, max)! */
+export function smoothstepRange(edge0: number, edge1: number, x: number) {
   const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
   return t * t * (3 - 2 * t);
 }

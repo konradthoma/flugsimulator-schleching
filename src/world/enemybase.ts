@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { Terrain } from './terrain';
 import { drapeMaterial } from './mapfeatures';
-import { glowTexture } from './nightlights';
+import { glowTexture } from '../util/textures';
 import { buildMig29 } from '../vehicles/plane';
+import { headingOf } from '../util/geo';
 
 /**
  * Feindliche Basis (erfunden) für die Mission „Operation Nachtfalke“.
@@ -90,7 +91,7 @@ export class EnemyBase {
     const a = THREE.MathUtils.degToRad(DIR_DEG);
     this.dir.set(Math.sin(a), 0, -Math.cos(a));
     this.side.set(-this.dir.z, 0, this.dir.x);
-    this.heading = Math.atan2(-this.dir.x, -this.dir.z);
+    this.heading = headingOf(this.dir.x, this.dir.z);
     this.center.set(CENTER.x, terrain.heightAt(CENTER.x, CENTER.z), CENTER.z);
     this.migSpot = this.world(-555, 0);
     this.hole = this.holeWorld(0);
@@ -123,7 +124,7 @@ export class EnemyBase {
   headingOf(du: number, dv: number) {
     const x = this.dir.x * du + this.side.x * dv;
     const z = this.dir.z * du + this.side.z * dv;
-    return Math.atan2(-x, -z);
+    return headingOf(x, z);
   }
 
   /** Keine Bäume und Häuser auf der Basis */
