@@ -13,6 +13,8 @@ export type Gait = 'still' | 'sneak' | 'walk' | 'run';
 const TERMINAL = 50;
 /** Hier öffnet sich der Schirm von selbst (m über Grund) */
 export const AUTO_OPEN = 220;
+/** Unter dieser Höhe (m über Grund) wirkt das Abfangen */
+export const FLARE_HEIGHT = 12;
 
 /**
  * Bewegung des Springers: freier Fall, Gleitschirm und zu Fuß.
@@ -46,11 +48,17 @@ export class PersonPhysics implements VehiclePhysics {
   step = 0;
   /** Schirm hat sich von selbst geöffnet */
   autoOpened = false;
+  /**
+   * Handy: Laufrichtung (Welt, Länge 1) und Ausschlag 0..1 des Joysticks.
+   * Die Figur dreht sich von selbst in diese Richtung. null = Tastatur-Steuerung.
+   */
+  steer: { x: number; z: number; amount: number } | null = null;
+  /** Handy: Rennen-Knopf gehalten */
+  runKey = false;
   /** Kollision mit Gebäuden und Zaun (schiebt die Position hinaus) */
   collide: ((p: THREE.Vector3, radius: number) => void) | null = null;
   /** Dort kann man nicht hinlaufen (Wasser) */
   blocked: ((x: number, z: number) => boolean) | null = null;
-  private flareLeft = 4.5;
   private fwd = new THREE.Vector3();
   private tmpQ = new THREE.Quaternion();
 
@@ -99,7 +107,6 @@ export class PersonPhysics implements VehiclePhysics {
     this.brake = 0;
     this.bank = 0;
     this.throttle = 0.5;
-    this.flareLeft = 4.5;
     this.autoOpened = false;
     this.syncQuaternion();
   }
@@ -119,7 +126,6 @@ export class PersonPhysics implements VehiclePhysics {
 
   jump() {
     this.mode = 'freefall';
-    this.flareLeft = 4.5;
     this.autoOpened = false;
   }
 
@@ -171,16 +177,12 @@ export class PersonPhysics implements VehiclePhysics {
     this.brake += (brake - this.brake) * Math.min(1, dt * 5);
     let forward = 11 - 6 * this.brake + 4 * speedUp;
     let sink = 5.2 - 1.6 * this.brake + 3 * speedUp + Math.abs(c.roll) * 1.4;
-    // Abfangen: kurz vor dem Boden sinkt der Schirm fast nicht mehr (aber nur ein paar Sekunden)
-    if (this.brake > 0.5 && agl < 12) {
-      if (this.flareLeft > 0) {
-        this.flareLeft -= dt;
-        forward = 4;
-        sink = 1.2;
-      } else {
-        forward = 2;
-        sink = 5.5; // zu lange gebremst: Schirm reißt ab
-      }
+    // Abfangen: unter 12 m bremst der Schirm umso stärker, je näher der Boden ist –
+    // so landet man weich, auch wenn man etwas zu früh zieht
+    if (this.brake > 0.5 && agl < FLARE_HEIGHT) {
+      const k = (this.brake - 0.5) * 2;
+      forward = THREE.MathUtils.lerp(forward, 3.5, k);
+      sink = THREE.MathUtils.lerp(sink, THREE.MathUtils.clamp(0.5 + agl * 0.3, 1.1, 4), k);
     }
     this.heading -= c.roll * 0.6 * dt;
     this.getForward(this.fwd);
@@ -194,7 +196,7 @@ export class PersonPhysics implements VehiclePhysics {
     this.bank += (c.roll * 0.4 - this.bank) * Math.min(1, dt * 2);
     this.finishAir();
     if (this.position.y <= floor) {
-      const hard = this.verticalSpeed < -4.4;
+      const hard = this.verticalSpeed < -4.6;
       this.position.y = floor;
       this.land();
       if (hard) return 'Zu hart gelandet – Bein verletzt! Kurz vor dem Boden abfangen (↓ bzw. Joystick nach unten).';
@@ -223,20 +225,33 @@ export class PersonPhysics implements VehiclePhysics {
   }
 
   private updateFoot(dt: number, c: VehicleControls, ground: GroundFn, slope: GroundFn) {
-    this.throttle = THREE.MathUtils.clamp(this.throttle + c.throttle * 0.8 * dt, 0, 1);
-    this.heading -= c.roll * 2.2 * dt;
-    const crouch = this.crouched;
-    const top = crouch ? 1.7 : this.throttle > 0.72 ? 7 : 3.6;
-    const ahead = -c.pitch;
-    this.getForward(this.fwd);
-    const side = c.yaw;
-    const want = new THREE.Vector3(
-      this.fwd.x * ahead * (ahead < 0 ? 0.5 : 1) - this.fwd.z * side * 0.7,
-      0,
-      this.fwd.z * ahead * (ahead < 0 ? 0.5 : 1) + this.fwd.x * side * 0.7,
-    );
-    if (want.lengthSq() > 1) want.normalize();
-    want.multiplyScalar(top);
+    const want = new THREE.Vector3();
+    const st = this.steer;
+    if (st) {
+      // Handy: wenig Ausschlag = schleichen, ganz = gehen, Renn-Knopf = rennen
+      if (st.amount > 0.05) this.throttle = this.runKey ? 0.9 : st.amount < 0.6 ? 0.2 : 0.5;
+      const top = this.crouched ? 1.7 : this.throttle > 0.72 ? 7 : 3.6;
+      if (st.amount > 0.05) {
+        let diff = Math.atan2(-st.x, -st.z) - this.heading;
+        diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+        this.heading += THREE.MathUtils.clamp(diff, -8 * dt, 8 * dt);
+        want.set(st.x, 0, st.z).multiplyScalar(top);
+      }
+    } else {
+      this.throttle = THREE.MathUtils.clamp(this.throttle + c.throttle * 0.8 * dt, 0, 1);
+      this.heading -= c.roll * 2.2 * dt;
+      const top = this.crouched ? 1.7 : this.throttle > 0.72 ? 7 : 3.6;
+      const ahead = -c.pitch;
+      this.getForward(this.fwd);
+      const side = c.yaw;
+      want.set(
+        this.fwd.x * ahead * (ahead < 0 ? 0.5 : 1) - this.fwd.z * side * 0.7,
+        0,
+        this.fwd.z * ahead * (ahead < 0 ? 0.5 : 1) + this.fwd.x * side * 0.7,
+      );
+      if (want.lengthSq() > 1) want.normalize();
+      want.multiplyScalar(top);
+    }
     const k = Math.min(1, dt * 8);
     this.velocity.x += (want.x - this.velocity.x) * k;
     this.velocity.z += (want.z - this.velocity.z) * k;

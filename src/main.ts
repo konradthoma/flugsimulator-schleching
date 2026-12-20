@@ -18,7 +18,7 @@ import { Launch, LaunchEvent } from './game/launch';
 import { FireMission } from './game/firefight';
 import { Infiltration, MISSION_HOUR } from './game/infiltration';
 import { PersonPhysics } from './physics/personPhysics';
-import { animatePerson, PERSON } from './vehicles/person';
+import { animatePerson, HIP, PERSON } from './vehicles/person';
 import { Cockpit } from './ui/cockpit';
 import { CoinField } from './game/coins';
 import { Race } from './game/race';
@@ -155,6 +155,9 @@ let skyTimer = 0;
 let dropRequest = false;
 /** Aktionstaste gedrückt (springen, Schirm öffnen, einsteigen) */
 let actionRequest = false;
+/** Handy: Blickrichtung beim Antippen des Joysticks (zu Fuß) */
+let stickRef = 0;
+let stickTouchSeen = -1;
 /** Tatsächliche Geschwindigkeit (mit Wind) und Steigen */
 const velocity = new THREE.Vector3();
 let climb = 0;
@@ -707,6 +710,7 @@ function syncModel(dt: number) {
       mode: vehicle.mode,
       step: vehicle.step,
       speed: vehicle.speed,
+      gait: vehicle.gait,
       crouch: vehicle.crouched,
       canopyOpen: vehicle.canopyOpen,
       brake: vehicle.brake,
@@ -745,7 +749,29 @@ function simulate(dt: number) {
     yaw: input.axis('KeyA', 'KeyD'),
     assist,
   };
-  if (vehicle instanceof PersonPhysics) vehicle.sneakKey = input.isDown('ShiftLeft') || input.isDown('ShiftRight');
+  if (vehicle instanceof PersonPhysics) {
+    vehicle.sneakKey = input.isDown('ShiftLeft') || input.isDown('ShiftRight') || touch.duck;
+    vehicle.runKey = touch.runHeld;
+    // Handy zu Fuß: Joystick zeigt die Laufrichtung (bezogen auf die Blickrichtung beim Antippen)
+    if (touch.enabled && vehicle.mode === 'foot') {
+      if (touch.stickTouch !== stickTouchSeen) {
+        stickTouchSeen = touch.stickTouch;
+        stickRef = vehicle.heading;
+      }
+      if (touch.stickActive) {
+        const sx = touch.roll;
+        const sy = touch.pitch;
+        const amount = Math.min(1, Math.hypot(sx, sy));
+        // vorne = (-sin, -cos), rechts = (cos, -sin)
+        const dx = -Math.sin(stickRef) * -sy + Math.cos(stickRef) * sx;
+        const dz = -Math.cos(stickRef) * -sy - Math.sin(stickRef) * sx;
+        const len = Math.hypot(dx, dz) || 1;
+        vehicle.steer = { x: dx / len, z: dz / len, amount };
+      } else vehicle.steer = null; // Joystick losgelassen: Tastatur (z. B. am iPad) geht weiter
+    } else vehicle.steer = null;
+    // am Schirm: Aktionsknopf bzw. E halten = abfangen
+    if (vehicle.mode === 'canopy' && (touch.actionHeld || input.isDown('KeyE'))) controls.pitch = Math.max(controls.pitch, 1);
+  }
   // Beim Einsteigen und Anlassen der MiG gibt es noch keinen Schub
   if (isInfil() && infil.throttleLocked && stats.kind === 'plane') {
     controls.throttle = 0;
@@ -915,7 +941,13 @@ function frame() {
   }
   touch.showExtra('release', stats.kind === 'glider' && launch.towing && state === 'flying');
   touch.showExtra('drop', mode === 'missions' && mission?.id === fire.mission.id && state === 'flying');
-  touch.setAction(isInfil() && state === 'flying' && !paused ? infil.actionLabel(vehicle.position) : null);
+  document.body.classList.toggle('person-hud', stats.kind === 'person' && state !== 'menu');
+  touch.setPersonMode(stats.kind === 'person' ? (vehicle instanceof PersonPhysics && vehicle.mode === 'foot' && state === 'flying' ? 'foot' : 'air') : null);
+  touch.setAction(
+    isInfil() && state === 'flying' && !paused
+      ? infil.actionLabel(vehicle.position, vehicle.position.y - terrain.heightAt(vehicle.position.x, vehicle.position.z) - HIP)
+      : null,
+  );
   sound.siren(isInfil() && infil.alarm && infil.active && state === 'flying' && !paused);
   if (!isInfil() || state === 'menu') hud.setStealth(null, false);
 

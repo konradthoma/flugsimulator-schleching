@@ -6,7 +6,7 @@ import { Guards, PlayerSense } from './guards';
 import { Mission, MissionEvent } from './missions';
 import { buildHercules } from '../vehicles/plane';
 import { VehicleModel, VehiclePhysics } from '../vehicles/vehicle';
-import { PersonPhysics } from '../physics/personPhysics';
+import { FLARE_HEIGHT, PersonPhysics } from '../physics/personPhysics';
 import { HIP } from '../vehicles/person';
 
 export type InfilPhase = 'aboard' | 'freefall' | 'canopy' | 'foot' | 'boarding' | 'startup' | 'jet';
@@ -96,7 +96,9 @@ export class Infiltration {
     this.hintedAway = false;
     this.alarm = false;
     this.suspicion = 0;
-    this.guards.reset();
+    // jedes Mal anders: ein anderes Loch im Zaun, Wachen an anderen Stellen
+    this.base.setHole(Math.floor(Math.random() * this.base.holeCount));
+    this.guards.reset(true);
     this.base.migModel.visible = true;
     this.herc.model.visible = true;
     this.setHerc(1500);
@@ -289,10 +291,12 @@ export class Infiltration {
   }
 
   /** Text für die Aktionstaste (oder null = gerade keine Aktion) */
-  actionLabel(p: THREE.Vector3): string | null {
-    if (this.phase === 'aboard') return this.green ? '⬇' : null;
-    if (this.phase === 'freefall') return '🪂';
-    if (this.phase === 'foot' && this.nearJet(p)) return '✈';
+  /** Großer Knopf am Handy: Symbol und Beschriftung, null = ausblenden */
+  actionLabel(p: THREE.Vector3, agl: number): { icon: string; text: string } | null {
+    if (this.phase === 'aboard') return this.green ? { icon: '⬇', text: 'Springen' } : null;
+    if (this.phase === 'freefall') return { icon: '🪂', text: 'Schirm öffnen' };
+    if (this.phase === 'canopy' && agl < FLARE_HEIGHT + 4) return { icon: '⏬', text: 'Abfangen: halten' };
+    if (this.phase === 'foot' && this.nearJet(p)) return { icon: '✈', text: 'Einsteigen' };
     return null;
   }
 
@@ -307,7 +311,8 @@ export class Infiltration {
       case 'freefall':
         return `Freier Fall – ${Math.round(agl)} m über Grund · Schirm öffnen mit ${key}`;
       case 'canopy':
-        if (agl < 30) return touch ? 'Gleich am Boden: Joystick nach unten ziehen zum Abfangen!' : 'Gleich am Boden: ↓ halten zum Abfangen!';
+        if (agl < FLARE_HEIGHT + 4) return touch ? '⏬ Jetzt den grünen Knopf halten – abfangen!' : '⏬ Jetzt ↓ oder E halten – abfangen!';
+        if (agl < 45) return `Gleich am Boden (${Math.round(agl)} m) – bei 12 m abfangen`;
         return `Am Schirm · ${Math.round(agl)} m · lande vor dem Zaun (Pfeil = Loch im Zaun)`;
       case 'foot': {
         if (this.nearJet(v.position)) return `Du bist an der MiG-29 – einsteigen mit ${key}!`;
