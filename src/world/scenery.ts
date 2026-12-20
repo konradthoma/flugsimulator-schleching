@@ -120,7 +120,6 @@ export class Scenery {
   private treeMaterial = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 1, vertexColors: true });
   private lineMaterial = ribbonMaterial();
   /** Anzahl Gebäude im ganzen Gebiet */
-  readonly buildingCount: number;
   /** Bis zu dieser Entfernung (m) werden Gebäude und kleine Straßen gezeigt */
   private buildingRange: number;
   /** ... und Bäume */
@@ -134,7 +133,6 @@ export class Scenery {
   ) {
     this.buildingRange = lowDetail ? 5000 : 7000;
     this.treeRange = lowDetail ? 3200 : 4500;
-    this.buildingCount = buildings.length;
     for (const b of buildings) this.tile(b.x, b.z).buildings.push(b);
 
     const f = terrain.features;

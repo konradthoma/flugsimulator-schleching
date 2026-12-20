@@ -8,6 +8,7 @@ import { buildHercules } from '../vehicles/plane';
 import { VehicleModel, VehiclePhysics } from '../vehicles/vehicle';
 import { FLARE_HEIGHT, Gait, PersonPhysics } from '../physics/personPhysics';
 import { HIP } from '../vehicles/person';
+import { headingOf } from '../util/geo';
 
 export type InfilPhase = 'aboard' | 'freefall' | 'canopy' | 'foot' | 'boarding' | 'startup' | 'jet';
 export type InfilEvent = MissionEvent | { type: 'jet' } | { type: 'info'; text: string } | { type: 'alarm' } | { type: 'noticed' };
@@ -382,7 +383,7 @@ export class Infiltration {
     this.hercS = s;
     const b = this.base;
     const inbound = this.tmp.copy(b.dir).negate();
-    const h0 = Math.atan2(-inbound.x, -inbound.z);
+    const h0 = headingOf(inbound.x, inbound.z);
     const A = this.legA;
     const B = A.clone().addScaledVector(inbound, LEG);
     const y = b.center.y + HERC_HEIGHT;

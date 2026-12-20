@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { GliderStats, polarSink } from '../vehicles/glider';
 import { GroundFn, VehicleControls, VehiclePhysics } from '../vehicles/vehicle';
+import { headingOf } from '../util/geo';
+import { G } from '../util/constants';
 
-const G = 9.81;
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
 /** Höhe des Rads unter dem Rumpf */
 const GEAR = 0.65;
@@ -88,7 +89,7 @@ export class GliderPhysics implements VehiclePhysics {
 
   private get headingRad(): number {
     this.getForward(this.forward);
-    return Math.atan2(-this.forward.x, -this.forward.z);
+    return headingOf(this.forward.x, this.forward.z);
   }
 
   private level(pitch: number) {

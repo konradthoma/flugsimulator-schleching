@@ -23,7 +23,6 @@ export interface PlaneStats extends VehicleBase {
 }
 
 /** @deprecated alter Name */
-export type PlaneModel = VehicleModel;
 
 /** Alle Flugzeuge, die man auswählen kann. */
 export const PLANES: PlaneStats[] = [
@@ -94,6 +93,7 @@ export const PLANES: PlaneStats[] = [
     yawRate: 0.35,
     cameraDistance: 32,
     amphibian: true,
+    cockpit: [0, 1.35, -4.1],
     build: buildPelikan,
   },
   {

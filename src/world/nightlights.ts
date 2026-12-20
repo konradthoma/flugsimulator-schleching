@@ -2,20 +2,7 @@ import * as THREE from 'three';
 import { LAND, Terrain } from './terrain';
 import { Airfield } from './airfield';
 import { seededRandom } from '../util/noise';
-
-/** Runder, weicher Lichtpunkt als Textur */
-export function glowTexture(inner = 'rgba(255,255,255,1)', mid = 'rgba(255,255,255,0.35)') {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 64;
-  const g = canvas.getContext('2d')!;
-  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  grad.addColorStop(0, inner);
-  grad.addColorStop(0.25, mid);
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(canvas);
-}
+import { glowTexture } from '../util/textures';
 
 /**
  * Lichter für die Nacht: Fenster und Straßenlaternen in den Orten,

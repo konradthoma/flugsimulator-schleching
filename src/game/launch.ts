@@ -4,13 +4,13 @@ import { Airfield } from '../world/airfield';
 import { GliderPhysics } from '../physics/gliderPhysics';
 import { getPlane } from '../vehicles/plane';
 import { VehicleControls, VehicleModel } from '../vehicles/vehicle';
+import { angleDiff, headingOf } from '../util/geo';
+import { G, UP } from '../util/constants';
 
 export type LaunchKind = 'winch' | 'aerotow';
 
 export type LaunchEvent = { type: 'released'; text: string } | { type: 'broken'; text: string } | { type: 'info'; text: string };
 
-const G = 9.81;
-const UP = new THREE.Vector3(0, 1, 0);
 /** Länge des Schleppseils hinter dem Motorflugzeug (m) */
 const TOW_ROPE = 48;
 /** Höhe über dem Flugplatz, in der das Schleppflugzeug ausklinken lässt (m) */
@@ -19,7 +19,6 @@ const ROPE_POINTS = 16;
 
 type Phase = 'idle' | 'ready' | 'towing' | 'after';
 
-const angleDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
 /**
  * Start für das Segelflugzeug:
@@ -33,7 +32,6 @@ export class Launch {
   kind: LaunchKind = 'winch';
   phase: Phase = 'idle';
   /** Höhe beim Ausklinken über dem Platz */
-  releaseHeight = 0;
 
   private winch: THREE.Group;
   private winchPos = new THREE.Vector3();
@@ -130,7 +128,6 @@ export class Launch {
     this.phaseTime = 0;
     this.overload = this.badPosition = this.steepTime = 0;
     this.tension = 0;
-    this.releaseHeight = 0;
     this.chute.visible = false;
     this.rope.visible = true;
     this.winch.visible = true;
@@ -174,7 +171,6 @@ export class Launch {
   private detach(glider: GliderPhysics, type: 'released' | 'broken', text: string): LaunchEvent {
     this.phase = 'after';
     this.phaseTime = 0;
-    this.releaseHeight = this.heightAboveField(glider);
     glider.towAccel.set(0, 0, 0);
     this.ropeEnd.copy(this.hook);
     this.status = '';
@@ -255,7 +251,7 @@ export class Launch {
 
     // Flughilfe: abheben, steil steigen, Flügel gerade, auf die Winde zu
     if (c.assist) {
-      const bearing = Math.atan2(-dir.x, -dir.z);
+      const bearing = headingOf(dir.x, dir.z);
       const err = angleDiff(bearing, this.headingRad(glider));
       if (glider.onGround) {
         if (c.pitch === 0) c.pitch = glider.speed > glider.stats.stallSpeed * 0.95 ? 0.7 : 0;
@@ -276,7 +272,7 @@ export class Launch {
 
   private headingRad(glider: GliderPhysics) {
     glider.getForward(this.fwd);
-    return Math.atan2(-this.fwd.x, -this.fwd.z);
+    return headingOf(this.fwd.x, this.fwd.z);
   }
 
   // ---------- Flugzeugschlepp ----------
@@ -331,7 +327,7 @@ export class Launch {
 
     // Flughilfe: hinter und knapp über dem Schleppflugzeug bleiben
     if (c.assist) {
-      const bearing = Math.atan2(-dir.x, -dir.z);
+      const bearing = headingOf(dir.x, dir.z);
       const err = angleDiff(bearing, this.headingRad(glider));
       if (glider.onGround) {
         if (c.pitch === 0) c.pitch = glider.speed > glider.stats.stallSpeed ? 0.5 : 0;
@@ -372,7 +368,7 @@ export class Launch {
       // Kurs: erst geradeaus, dann zum Ziel; nach dem Ausklinken zurück und runter
       let wantHeading = this.tugHeading;
       if (this.tugTime > 40) {
-        const toTarget = Math.atan2(-(this.tugTarget.x - this.tugPos.x), -(this.tugTarget.z - this.tugPos.z));
+        const toTarget = headingOf(this.tugTarget.x - this.tugPos.x, this.tugTarget.z - this.tugPos.z);
         const dist = Math.hypot(this.tugTarget.x - this.tugPos.x, this.tugTarget.z - this.tugPos.z);
         wantHeading = dist > 700 ? toTarget : this.tugHeading + 0.3; // am Ziel kreisen
       }

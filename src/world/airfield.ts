@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Terrain } from './terrain';
 import { findFlatSpot, unevenness } from './places';
 import { drapeMaterial } from './mapfeatures';
+import { headingOf } from '../util/geo';
 
 /** Mindestlänge der Bahn (m) */
 const MIN_LENGTH = 620;
@@ -45,7 +46,7 @@ export class Airfield {
   }
 
   get heading(): number {
-    return Math.atan2(-this.dir.x, -this.dir.z);
+    return headingOf(this.dir.x, this.dir.z);
   }
 
   /** Liegt die Stelle auf dem Flugplatz (dort keine Häuser bauen)? */
@@ -155,7 +156,7 @@ export class Airfield {
     tex.anisotropy = 4;
 
     const geo = new THREE.PlaneGeometry(WIDTH, this.length, 6, Math.round(this.length / 8)).rotateX(-Math.PI / 2);
-    geo.rotateY(Math.atan2(-this.dir.x, -this.dir.z));
+    geo.rotateY(headingOf(this.dir.x, this.dir.z));
     geo.translate(this.center.x, 0, this.center.z);
     this.drape(geo, 0.45);
     const mesh = new THREE.Mesh(
@@ -166,7 +167,7 @@ export class Airfield {
 
     // Rasenstreifen rund um die Bahn
     const grass = new THREE.PlaneGeometry(WIDTH + 50, this.length + 80, 10, Math.round(this.length / 8)).rotateX(-Math.PI / 2);
-    grass.rotateY(Math.atan2(-this.dir.x, -this.dir.z));
+    grass.rotateY(headingOf(this.dir.x, this.dir.z));
     grass.translate(this.center.x, 0, this.center.z);
     this.drape(grass, 0.3);
     this.group.add(
@@ -193,7 +194,7 @@ export class Airfield {
     tex.colorSpace = THREE.SRGBColorSpace;
 
     const geo = new THREE.CircleGeometry(15, 32).rotateX(-Math.PI / 2);
-    geo.rotateY(Math.atan2(-this.dir.x, -this.dir.z));
+    geo.rotateY(headingOf(this.dir.x, this.dir.z));
     geo.translate(this.helipad.x, 0, this.helipad.z);
     this.drape(geo, 0.5);
     this.group.add(

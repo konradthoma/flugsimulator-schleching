@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { HeliStats } from '../vehicles/heli';
 import { GroundFn, VehicleControls, VehiclePhysics } from '../vehicles/vehicle';
+import { G, UP } from '../util/constants';
 
-const G = 9.81;
-const UP = new THREE.Vector3(0, 1, 0);
 /** Höhe der Kufen unter der Mitte */
 const SKIDS = 1.25;
 

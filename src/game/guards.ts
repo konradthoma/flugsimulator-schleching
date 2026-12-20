@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { Terrain } from '../world/terrain';
 import { EnemyBase, Tower } from '../world/enemybase';
 import { seededRandom } from '../util/noise';
-import { glowTexture } from '../world/nightlights';
+import { glowTexture } from '../util/textures';
 import { drapeMaterial } from '../world/mapfeatures';
 import { animateGait, buildHumanoid, Humanoid } from '../vehicles/humanoid';
+import { headingOf, wrapAngle } from '../util/geo';
 
 /** Was die Wachen vom Spieler wahrnehmen können */
 export interface PlayerSense {
@@ -189,7 +190,7 @@ export class Guards {
       g.scanIdx = 0;
       if (g.route.length > 1) {
         const next = g.route[(g.routeIdx + 1) % g.route.length];
-        g.heading = Math.atan2(-(next.x - g.pos.x), -(next.z - g.pos.z));
+        g.heading = headingOf(next.x - g.pos.x, next.z - g.pos.z);
       } else if (g.scan.length) g.heading = g.scan[0];
       this.place(g);
     }
@@ -417,7 +418,7 @@ export class Guards {
     if (g.tower) {
       // Turmwachen bleiben oben und schauen dem Scheinwerfer nach
       const t = g.tower.target;
-      this.turnTo(g, Math.atan2(-(t.x - g.pos.x), -(t.z - g.pos.z)), dt, 2);
+      this.turnTo(g, headingOf(t.x - g.pos.x, t.z - g.pos.z), dt, 2);
       if (g.state === 'chase') {
         g.lostTime = seen ? 0 : g.lostTime + dt;
         if (g.lostTime > 8) {
@@ -432,7 +433,7 @@ export class Guards {
         this.patrol(g, dt);
         break;
       case 'suspicious':
-        this.turnTo(g, Math.atan2(-(g.last.x - g.pos.x), -(g.last.z - g.pos.z)), dt, 2.5);
+        this.turnTo(g, headingOf(g.last.x - g.pos.x, g.last.z - g.pos.z), dt, 2.5);
         g.wait += dt;
         if (g.sus >= 0.6) this.startSearch(g);
         else if (g.sus < 0.12 && g.wait > 2) g.state = 'return';
@@ -507,7 +508,7 @@ export class Guards {
     const dz = target.z - g.pos.z;
     const d = Math.hypot(dx, dz);
     if (d < near) return true;
-    this.turnTo(g, Math.atan2(-dx, -dz), dt, speed > 3 ? 5 : 3);
+    this.turnTo(g, headingOf(dx, dz), dt, speed > 3 ? 5 : 3);
     const fx = -Math.sin(g.heading);
     const fz = -Math.cos(g.heading);
     const facing = (fx * dx + fz * dz) / d;
@@ -524,7 +525,7 @@ export class Guards {
 
   private turnTo(g: Guard, heading: number, dt: number, rate: number) {
     let diff = heading - g.heading;
-    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    diff = wrapAngle(diff);
     g.heading += THREE.MathUtils.clamp(diff, -rate * dt, rate * dt);
   }
 

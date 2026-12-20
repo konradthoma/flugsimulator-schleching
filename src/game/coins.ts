@@ -80,10 +80,6 @@ export class CoinField {
     this.goldBeacons.visible = this.blueBeacons.visible = v;
   }
 
-  get total() {
-    return this.coins.length;
-  }
-
   get remaining() {
     return this.coins.filter((c) => !c.collected).length;
   }

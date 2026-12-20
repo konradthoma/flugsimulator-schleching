@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { radialTexture } from '../util/textures';
 
 /** Weicher Schatten unter dem Fluggerät – hilft sehr beim Landen. */
 export class Shadow {
@@ -6,17 +7,12 @@ export class Shadow {
   private material: THREE.MeshBasicMaterial;
 
   constructor() {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 64;
-    const g = canvas.getContext('2d')!;
-    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    grad.addColorStop(0, 'rgba(0,0,0,0.85)');
-    grad.addColorStop(0.6, 'rgba(0,0,0,0.45)');
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = grad;
-    g.fillRect(0, 0, 64, 64);
     this.material = new THREE.MeshBasicMaterial({
-      map: new THREE.CanvasTexture(canvas),
+      map: radialTexture([
+        [0, 'rgba(0,0,0,0.85)'],
+        [0.6, 'rgba(0,0,0,0.45)'],
+        [1, 'rgba(0,0,0,0)'],
+      ]),
       transparent: true,
       depthWrite: false,
       polygonOffset: true,

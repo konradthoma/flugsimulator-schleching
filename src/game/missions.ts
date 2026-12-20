@@ -1,9 +1,10 @@
-import { fmt1 } from './save';
+import { fmt1 } from '../util/format';
 import * as THREE from 'three';
 import { Terrain } from '../world/terrain';
 import { Airfield } from '../world/airfield';
 import { findFlatSpot, findSummits } from '../world/places';
 import { VehiclePhysics } from '../vehicles/vehicle';
+import { headingOf } from '../util/geo';
 
 export type StepKind = 'land' | 'drop' | 'hover' | 'gate' | 'over';
 
@@ -88,7 +89,7 @@ export class Missions {
     const hikerSpot = findFlatSpot(t, S.x, S.z, 500, 1100, 5, (p) => p.y > 1450 && p.y < S.y - 80 && t.slopeAt(p.x, p.z) < 0.5, 25);
 
     const air = (p: THREE.Vector3, agl: number) => new THREE.Vector3(p.x, t.heightAt(p.x, p.z) + agl, p.z);
-    const toward = (from: THREE.Vector3, to: THREE.Vector3) => Math.atan2(-(to.x - from.x), -(to.z - from.z));
+    const toward = (from: THREE.Vector3, to: THREE.Vector3) => headingOf(to.x - from.x, to.z - from.z);
 
     // 1. Erste Landung
     const approach = runway.clone().addScaledVector(airfield.dir, -2800);

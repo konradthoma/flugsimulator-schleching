@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { GroundFn, VehicleControls, VehiclePhysics } from '../vehicles/vehicle';
 import { HIP } from '../vehicles/person';
+import { headingOf, wrapAngle } from '../util/geo';
+import { G, UP } from '../util/constants';
 
-const G = 9.81;
-const UP = new THREE.Vector3(0, 1, 0);
 const NOSE = new THREE.Vector3(0, 0, -1);
 
 export type PersonMode = 'aboard' | 'freefall' | 'canopy' | 'foot' | 'boarding';
@@ -234,8 +234,8 @@ export class PersonPhysics implements VehiclePhysics {
       if (st.amount > 0.05) this.throttle = this.runKey ? 0.9 : st.amount < 0.6 ? 0.2 : 0.5;
       const top = this.crouched ? 1.7 : this.throttle > 0.72 ? 7 : 3.6;
       if (st.amount > 0.05) {
-        let diff = Math.atan2(-st.x, -st.z) - this.heading;
-        diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+        let diff = headingOf(st.x, st.z) - this.heading;
+        diff = wrapAngle(diff);
         this.heading += THREE.MathUtils.clamp(diff, -8 * dt, 8 * dt);
         want.set(st.x, 0, st.z).multiplyScalar(top);
       }

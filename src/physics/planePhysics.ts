@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { PlaneStats } from '../vehicles/plane';
 import { GroundFn, VehicleControls, VehiclePhysics } from '../vehicles/vehicle';
+import { headingOf } from '../util/geo';
+import { G } from '../util/constants';
 
-const G = 9.81;
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
 /** Höhe der Räder unter dem Rumpf */
 const GEAR = 1.4;
 
 /** @deprecated alter Name */
-export type PlaneControls = VehicleControls;
 
 /**
  * Arcade-Flugphysik: fühlt sich nach Fliegen an, ist aber bewusst einfach.
@@ -76,7 +76,7 @@ export class PlanePhysics implements VehiclePhysics {
 
   private get headingRad(): number {
     this.getForward(this.forward);
-    return Math.atan2(-this.forward.x, -this.forward.z);
+    return headingOf(this.forward.x, this.forward.z);
   }
 
   /** Flügel waagerecht stellen, Nase auf den gegebenen Winkel. */

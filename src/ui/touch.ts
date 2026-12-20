@@ -194,8 +194,7 @@ export class TouchControls {
     const slider = document.querySelector('.throttle-slider');
     if (!slider) return;
     slider.classList.toggle('heli', kind === 'heli');
-    slider.classList.toggle('person', kind === 'person');
-    slider.querySelector('span')!.textContent = kind === 'heli' ? 'Rotor' : kind === 'glider' ? 'Klappen' : kind === 'person' ? 'Tempo' : 'Gas';
+    slider.querySelector('span')!.textContent = kind === 'heli' ? 'Rotor' : kind === 'glider' ? 'Klappen' : 'Gas';
   }
 
   /** Großer Aktionsknopf (springen, Schirm öffnen, abfangen, einsteigen); null = ausblenden */
