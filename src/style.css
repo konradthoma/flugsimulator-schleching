@@ -296,3 +296,29 @@ body.touch #ops-map-btn { top: auto; left: max(28px, env(safe-area-inset-left));
 }
 #ops-alt .vs { white-space: nowrap; font-size: 12px; }
 #ops-alt .tag { font-size: 9.5px; letter-spacing: .3px; }
+
+/* ---------- Handy im Hochformat: schmale Fluganzeige statt Instrumententafel ---------- */
+#flight-strip { display: none; }
+@media (max-width: 600px) {
+  body.touch:not(.person-hud) .instruments { display: none; }
+  body.touch:not(.person-hud):not(.cockpit) #flight-strip { display: flex; position: absolute; left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 54px); gap: 6px; }
+  #flight-strip > div { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 4px 2px 5px; border-radius: 10px; background: rgba(10,20,30,.5); line-height: 1.1; font-variant-numeric: tabular-nums; }
+  #flight-strip span { font-size: 10px; letter-spacing: .4px; opacity: .75; text-transform: uppercase; }
+  #flight-strip b { font-size: 21px; font-weight: 800; }
+  #flight-strip small { font-size: 11px; opacity: .8; }
+  /* Missionsziel und Zeit mittig darunter */
+  body.touch:not(.person-hud) #top-center { left: 50%; right: auto; transform: translateX(-50%); text-align: center; width: 94vw; max-width: 94vw; top: calc(max(12px, env(safe-area-inset-top)) + 124px); }
+  body.touch.cockpit #top-center { top: calc(max(12px, env(safe-area-inset-top)) + 60px); }
+  body.touch:not(.person-hud) #score { font-size: 24px; }
+  body.touch:not(.person-hud) #hud-place { font-size: 15px; }
+  body.touch .buttons button { min-width: 44px; height: 44px; }
+}
+/* Flughilfe-Knopf: Name und Zustand */
+.buttons button.assist { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; padding: 0 6px; min-width: 70px; }
+.buttons button.assist small { font-size: 11px; font-weight: 600; }
+.buttons button.assist b { font-size: 15px; }
+.buttons button.assist.on { background: rgba(40,160,80,.7); }
+@media (max-width: 600px) {
+  body.touch .buttons button.assist { min-width: 60px; padding: 0 3px; }
+  body.touch .buttons button.assist small { font-size: 10px; }
+}

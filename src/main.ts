@@ -891,7 +891,15 @@ function frame() {
     }
     if (input.wasPressed('KeyK')) hud.toggleControls();
     if (input.wasPressed('KeyI')) invertPitch = !invertPitch;
-    if (input.wasPressed('KeyH') || touch.wasPressed('assist')) assist = !assist;
+    if (input.wasPressed('KeyH') || touch.wasPressed('assist')) {
+      assist = !assist;
+      flashMessage(
+        assist
+          ? '🛟 Flughilfe AN\nrichtet das Flugzeug von selbst gerade aus, wenn du loslässt'
+          : '🛟 Flughilfe AUS\ndu steuerst alles selbst',
+        2500,
+      );
+    }
     if (input.wasPressed('KeyP') || input.wasPressed('Escape') || touch.wasPressed('pause')) paused = !paused;
     if (input.wasPressed('KeyT') || touch.wasPressed('speed')) {
       const options = [1, 1.5, 2, 3];
@@ -909,6 +917,7 @@ function frame() {
     if (input.wasPressed('KeyM') || touch.wasPressed('menu')) openMenu();
   }
   hud.setOptions(invertPitch, assist);
+  touch.setAssist(assist);
   const pauseText = '⏸ Pause\n' + (touch.enabled ? 'Tippe auf ⏸ zum Weiterfliegen' : 'P zum Weiterfliegen');
   if (paused && state !== 'menu') {
     hud.setMessage(pauseText);
