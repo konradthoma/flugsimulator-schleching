@@ -34,7 +34,8 @@ const KEYS_PERSON = `
   <kbd>←</kbd>/<kbd>→</kbd> drehen bzw. Kurve<br />
   <kbd>A</kbd>/<kbd>D</kbd> seitwärts gehen<br />
   <kbd>W</kbd>/<kbd>S</kbd> Tempo: schleichen · gehen · rennen<br />
-  <kbd>Shift</kbd> halten: geduckt schleichen<br />`;
+  <kbd>Shift</kbd> halten: geduckt schleichen<br />
+  <kbd>L</kbd> Lageplan<br />`;
 
 const KEYS_HELI = `
   <kbd>W</kbd>/<kbd>S</kbd> steigen/sinken<br />

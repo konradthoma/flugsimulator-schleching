@@ -66,6 +66,9 @@ export class TouchControls {
     runBtn.addEventListener('pointerdown', () => {
       this.runHeld = true;
       runBtn.classList.add('on');
+      // wer rennt, steht auf
+      this.duck = false;
+      duckBtn.classList.remove('on');
     });
     for (const t of ['pointerup', 'pointercancel', 'pointerleave'])
       runBtn.addEventListener(t, () => {

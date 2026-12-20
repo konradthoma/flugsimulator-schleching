@@ -6,7 +6,7 @@ import { Guards, PlayerSense } from './guards';
 import { Mission, MissionEvent } from './missions';
 import { buildHercules } from '../vehicles/plane';
 import { VehicleModel, VehiclePhysics } from '../vehicles/vehicle';
-import { FLARE_HEIGHT, PersonPhysics } from '../physics/personPhysics';
+import { FLARE_HEIGHT, Gait, PersonPhysics } from '../physics/personPhysics';
 import { HIP } from '../vehicles/person';
 
 export type InfilPhase = 'aboard' | 'freefall' | 'canopy' | 'foot' | 'boarding' | 'startup' | 'jet';
@@ -32,6 +32,23 @@ const SPOOL_TIME = 7;
  */
 /** Uhrzeit der Mission: Abenddämmerung – dunkel genug zum Schleichen, hell genug zum Sehen */
 export const MISSION_HOUR = 22;
+
+export interface OpsState {
+  phase: InfilPhase;
+  agl: number;
+  vs: number;
+  objective: string;
+  /** Sprunglicht in der Hercules: rot, grün oder aus (Wende) */
+  light: 'red' | 'green' | 'turn' | null;
+  baseKm: number;
+  gait: Gait;
+  crouch: boolean;
+  progress: { label: string; value: number } | null;
+  /** Tastenhinweis am Computer */
+  prompt: { key: string; text: string } | null;
+  /** Jetzt abfangen */
+  flare: boolean;
+}
 
 export class Infiltration {
   readonly group = new THREE.Group();
@@ -159,8 +176,8 @@ export class Infiltration {
           if (this.green) {
             person.jump();
             this.phase = 'freefall';
-            event = { type: 'info', text: 'Abgesprungen! Schirm öffnen – spätestens bei 300 m.' };
-          } else event = { type: 'info', text: 'Warte auf das grüne Licht!' };
+            event = { type: 'info', text: 'Abgesprungen' };
+          } else event = { type: 'info', text: 'Noch rotes Licht' };
         }
         break;
       case 'freefall':
@@ -168,7 +185,7 @@ export class Infiltration {
         if (action) person.openCanopy();
         if (person.mode === 'canopy') {
           this.phase = 'canopy';
-          event = { type: 'info', text: person.autoOpened ? 'Der Schirm hat sich von selbst geöffnet.' : 'Schirm offen! Lande außerhalb des Zauns.' };
+          event = { type: 'info', text: person.autoOpened ? 'Automatische Öffnung' : 'Schirm offen' };
         }
         break;
       case 'canopy':
@@ -177,7 +194,7 @@ export class Infiltration {
           const inside = this.base.inside(person.position.x, person.position.z);
           event = {
             type: 'info',
-            text: inside ? 'Mitten in der Basis gelandet – schnell weg aus dem Licht!' : 'Gelandet! Meide die Lichtkegel und schleich zur MiG-29.',
+            text: inside ? 'Gelandet – in der Basis!' : 'Gelandet',
           };
         }
         break;
@@ -186,7 +203,7 @@ export class Infiltration {
           this.phase = 'boarding';
           this.boardTime = 0;
           person.mode = 'boarding';
-          event = { type: 'info', text: 'Du kletterst ins Cockpit …' };
+          event = { type: 'info', text: 'Einsteigen …' };
         }
         break;
       case 'boarding':
@@ -202,7 +219,7 @@ export class Infiltration {
         this.spool = Math.min(1, this.spool + dt / SPOOL_TIME);
         if (this.spool >= 1) {
           this.phase = 'jet';
-          event = { type: 'info', text: 'Triebwerke laufen – Vollgas und los!' };
+          event = { type: 'info', text: 'Triebwerke bereit – Vollgas!' };
         }
         break;
       case 'jet':
@@ -215,7 +232,7 @@ export class Infiltration {
           }
           if (!this.hintedAway) {
             this.hintedAway = true;
-            event = { type: 'info', text: 'Falscher Platz – flieg nach Unterwössen!' };
+            event = { type: 'info', text: 'Falscher Platz – nach Unterwössen' };
           }
         }
         if (!v.onGround) this.hintedAway = false;
@@ -300,34 +317,57 @@ export class Infiltration {
     return null;
   }
 
-  statusText(v: VehiclePhysics, agl: number, touch: boolean): string {
-    const key = touch ? 'Knopf' : 'E';
+  /** Zustand für die Einsatz-Anzeigen (statt Sätzen) */
+  ops(v: VehiclePhysics, agl: number): OpsState {
+    const along = this.alongToBase();
+    const person = v instanceof PersonPhysics ? v : null;
+    const inside = this.base.inside(v.position.x, v.position.z);
+    const st: OpsState = {
+      phase: this.phase,
+      agl,
+      vs: v.verticalSpeed,
+      objective: '',
+      light: null,
+      baseKm: Math.max(0, along) / 1000,
+      // gewählte Gangart (auch im Stehen)
+      gait: person ? (person.crouched ? 'sneak' : person.throttle > 0.72 ? 'run' : 'walk') : 'still',
+      crouch: person?.crouched ?? false,
+      progress: null,
+      prompt: null,
+      flare: false,
+    };
     switch (this.phase) {
-      case 'aboard': {
-        const along = this.alongToBase();
-        if (this.green) return `🟢 Grünes Licht – springen mit ${key}! (Basis in ${(Math.max(0, along) / 1000).toFixed(1).replace('.', ',')} km)`;
-        return along > WINDOW_BEFORE && this.hercS < LEG ? `🔴 Warte auf grünes Licht … noch ${((along - WINDOW_BEFORE) / 1000).toFixed(1).replace('.', ',')} km` : '🔴 Die Hercules dreht für einen neuen Anflug …';
-      }
+      case 'aboard':
+        st.objective = 'Sprung über der Basis';
+        st.light = this.green ? 'green' : along > WINDOW_BEFORE && this.hercS < LEG ? 'red' : 'turn';
+        if (this.green) st.prompt = { key: 'E', text: 'Springen' };
+        break;
       case 'freefall':
-        return `Freier Fall – ${Math.round(agl)} m über Grund · Schirm öffnen mit ${key}`;
+        st.objective = 'Landezone vor dem Zaun';
+        st.prompt = { key: 'E', text: 'Schirm öffnen' };
+        break;
       case 'canopy':
-        if (agl < FLARE_HEIGHT + 4) return touch ? '⏬ Jetzt den grünen Knopf halten – abfangen!' : '⏬ Jetzt ↓ oder E halten – abfangen!';
-        if (agl < 45) return `Gleich am Boden (${Math.round(agl)} m) – bei 12 m abfangen`;
-        return `Am Schirm · ${Math.round(agl)} m · lande vor dem Zaun (Pfeil = Loch im Zaun)`;
-      case 'foot': {
-        if (this.nearJet(v.position)) return `Du bist an der MiG-29 – einsteigen mit ${key}!`;
-        const inside = this.base.inside(v.position.x, v.position.z);
-        const gait = v instanceof PersonPhysics ? v.gait : 'still';
-        const how = gait === 'run' ? '🏃 rennen (laut!)' : gait === 'walk' ? '🚶 gehen' : '🐾 schleichen';
-        return `${how} · ${inside ? 'Schleich zur MiG-29 am Bahnanfang' : 'Durch das Loch im Zaun (Pfeil)'}`;
-      }
+        st.objective = 'Landezone vor dem Zaun';
+        st.flare = agl < FLARE_HEIGHT + 4;
+        if (st.flare) st.prompt = { key: '↓ / E halten', text: 'Abfangen' };
+        break;
+      case 'foot':
+        st.objective = inside ? 'MiG-29' : 'Loch im Zaun';
+        if (this.nearJet(v.position)) st.prompt = { key: 'E', text: 'Einsteigen' };
+        break;
       case 'boarding':
-        return `Einsteigen … ${Math.round((this.boardTime / BOARD_TIME) * 100)} %`;
+        st.objective = 'MiG-29';
+        st.progress = { label: 'Einsteigen', value: this.boardTime / BOARD_TIME };
+        break;
       case 'startup':
-        return `Triebwerke starten … ${Math.round(this.spool * 100)} % – die Wachen hören das!`;
+        st.objective = 'MiG-29';
+        st.progress = { label: 'Triebwerke', value: this.spool };
+        break;
       case 'jet':
-        return this.airborne ? 'Flieg nach Hause und lande in Unterwössen (Pfeil)' : 'Vollgas, Startbahn geradeaus, ab ca. 190 km/h abheben';
+        st.objective = this.airborne ? 'Unterwössen' : 'Start: abheben ab 190 km/h';
+        break;
     }
+    return st;
   }
 
   private rampWorld() {
