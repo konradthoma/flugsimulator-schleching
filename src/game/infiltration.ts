@@ -6,12 +6,17 @@ import { Guards, PlayerSense } from './guards';
 import { Mission, MissionEvent } from './missions';
 import { buildHercules } from '../vehicles/plane';
 import { VehicleModel, VehiclePhysics } from '../vehicles/vehicle';
-import { FLARE_HEIGHT, Gait, PersonPhysics } from '../physics/personPhysics';
+import { FLARE_HEIGHT, GAIT, Gait, PersonPhysics } from '../physics/personPhysics';
+import { NoiseRings } from './noiseRings';
+import { LightLevel, lightLevel } from '../world/base/lights';
 import { HIP } from '../vehicles/person';
 import { headingOf } from '../util/geo';
 
 export type InfilPhase = 'aboard' | 'freefall' | 'canopy' | 'foot' | 'boarding' | 'startup' | 'jet';
-export type InfilEvent = MissionEvent | { type: 'jet' } | { type: 'info'; text: string } | { type: 'alarm' } | { type: 'noticed' };
+export type InfilEvent = MissionEvent | { type: 'jet' } | { type: 'info'; text: string } | { type: 'alarm' } | { type: 'alarmEnded' } | { type: 'noticed' };
+
+/** Licht-Auge: versteckt, dunkel, Halbdunkel oder im Licht */
+export type EyeState = 'hide' | LightLevel;
 
 /** Flugbahn der Hercules: lange Gerade über die Basis, dann Rechtskurve und zurück */
 const LEG = 5300;
@@ -64,6 +69,12 @@ export class Infiltration {
   /** höchster Verdacht der Wachen (0..1) */
   suspicion = 0;
   alarm = false;
+  /** Alarm: Anteil bis er abklingt (1 = gerade gesehen) */
+  alarmLeft = 0;
+  /** Licht-Auge (null = nicht zu Fuß bzw. am Schirm) */
+  eye: EyeState | null = null;
+  readonly rings: NoiseRings;
+  private lastFootfall = 0;
   private herc: VehicleModel;
   private hercS = 0;
   private hercPos = new THREE.Vector3();
@@ -85,7 +96,8 @@ export class Infiltration {
     this.guards = new Guards(terrain, this.base);
     this.herc = buildHercules();
     this.herc.model.visible = false;
-    this.group.add(this.base.group, this.guards.group, this.herc.model);
+    this.rings = new NoiseRings(terrain);
+    this.group.add(this.base.group, this.guards.group, this.herc.model, this.rings.group);
     const b = this.base;
     // Gerade kommt aus Richtung Heimat (Südosten) und führt über die Basis nach Nordwesten
     this.legA.copy(b.center).addScaledVector(b.dir, LEG - 300);
@@ -95,7 +107,7 @@ export class Infiltration {
       id: 'nachtfalke',
       name: '🪂 Operation Nachtfalke',
       description:
-        'Spring aus der Hercules ab, lande mit dem Fallschirm bei der feindlichen Basis, schleich dich an den Wachen vorbei, stiehl die MiG-29 und flieg sie nach Hause. Es ist Abenddämmerung: Die Wachen sehen dich nur im Licht ihrer Taschenlampen und Suchscheinwerfer. Keine Waffen – wer erwischt wird, ist gefangen.',
+        'Spring aus der Hercules ab, lande mit dem Fallschirm bei der feindlichen Basis, schleich dich an den Wachen vorbei, stiehl die MiG-29 und flieg sie nach Hause. Es ist Nacht: Die Wachen sehen dich nur im Licht – im Flutlicht, im Kegel ihrer Taschenlampen und Suchscheinwerfer – oder wenn du ihnen zu nahe kommst. Halte dich im Dunkeln. Keine Waffen – wer erwischt wird, ist gefangen.',
       reward: 250,
       anyVehicle: true,
       start: { position: this.hercPos.clone(), heading: this.hercHeading, onGround: false },
@@ -113,7 +125,10 @@ export class Infiltration {
     this.airborne = false;
     this.hintedAway = false;
     this.alarm = false;
+    this.alarmLeft = 0;
+    this.eye = null;
     this.suspicion = 0;
+    this.rings.clear();
     // jedes Mal anders: ein anderes Loch im Zaun, Wachen an anderen Stellen
     this.base.setHole(Math.floor(Math.random() * this.base.holeCount));
     this.guards.reset(true);
@@ -131,6 +146,7 @@ export class Infiltration {
     this.herc.model.visible = false;
     this.base.migModel.visible = true;
     this.guards.reset();
+    this.rings.clear();
   }
 
   /** Gas der MiG gesperrt (beim Einsteigen und solange die Triebwerke anlaufen) */
@@ -241,31 +257,46 @@ export class Infiltration {
     }
 
     // Wachen
-    const report = this.guards.update(dt, this.sense(v), night);
+    const sense = this.sense(v);
+    const report = this.guards.update(dt, sense, night);
     this.suspicion = report.max;
     this.alarm = report.alarm;
+    this.alarmLeft = report.alarmLeft;
+    this.eye = sense.kind === 'foot' ? (sense.hidden && report.light < 1 ? 'hide' : lightLevel(report.light)) : null;
+    // Geräuschring bei jedem Schritt (Schleichen hört man kaum: kein Ring)
+    this.rings.update(dt);
+    if (person && sense.kind === 'foot') {
+      const footfall = Math.floor(person.step / Math.PI);
+      if (footfall !== this.lastFootfall && sense.noise > GAIT.noise.sneak) this.rings.spawn(person.position, sense.noise, report.heard);
+      this.lastFootfall = footfall;
+    }
     if (report.captured) {
       this.active = false;
       return { type: 'fail', reason: this.phase === 'jet' || this.phase === 'startup' ? 'Die Wachen haben dich aus dem Cockpit gezogen – gefangen!' : 'Gefangen genommen! Eine Wache hat dich erwischt.' };
     }
     if (report.newAlarm) return { type: 'alarm' };
+    if (report.alarmEnded) return { type: 'alarmEnded' };
     if (!event && report.noticed) event = { type: 'noticed' };
     return event;
   }
 
   /** Was die Wachen wahrnehmen können */
-  private sense(v: VehiclePhysics): PlayerSense {
-    const s: PlayerSense = { pos: v.position, kind: 'none', vis: 1, noise: 0, captureRadius: 0 };
+  private sense(v: VehiclePhysics): PlayerSense & { hidden: boolean } {
+    const s: PlayerSense & { hidden: boolean } = { pos: v.position, kind: 'none', vis: 1, noise: 0, captureRadius: 0, hidden: false };
     if (v instanceof PersonPhysics) {
       if (this.phase === 'canopy') s.kind = 'canopy';
       else if (this.phase === 'foot' || this.phase === 'boarding') {
         s.kind = 'foot';
         const gait = v.gait;
-        s.vis = this.phase === 'boarding' ? 1.2 : gait === 'still' ? (v.crouched ? 0.25 : 0.5) : gait === 'sneak' ? 0.45 : gait === 'walk' ? 1 : 1.4;
-        s.noise = this.phase === 'boarding' ? 6 : gait === 'sneak' ? 2.5 : gait === 'walk' ? 9 : gait === 'run' ? 28 : 0;
+        const boarding = this.phase === 'boarding';
+        s.vis = boarding ? 1.2 : gait === 'still' ? (v.crouched ? GAIT.vis.crouchStill : GAIT.vis.still) : GAIT.vis[gait];
+        s.noise = boarding ? 6 : GAIT.noise[gait];
         // Büsche und Wald außerhalb des Zauns verstecken
         const land = this.terrain.landAt(v.position.x, v.position.z);
-        if ((land === LAND.forest || land === LAND.scrub) && !this.base.inside(v.position.x, v.position.z)) s.vis *= 0.35;
+        if ((land === LAND.forest || land === LAND.scrub) && !this.base.inside(v.position.x, v.position.z)) {
+          s.vis *= 0.35;
+          s.hidden = true;
+        }
         s.captureRadius = 1.8;
       }
       return s;
@@ -331,7 +362,7 @@ export class Infiltration {
       light: null,
       baseKm: Math.max(0, along) / 1000,
       // gewählte Gangart (auch im Stehen)
-      gait: person ? (person.crouched ? 'sneak' : person.throttle > 0.72 ? 'run' : 'walk') : 'still',
+      gait: person ? person.chosenGait : 'still',
       crouch: person?.crouched ?? false,
       progress: null,
       prompt: null,

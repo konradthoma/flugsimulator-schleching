@@ -158,10 +158,34 @@ body.cockpit #hud-warning { bottom: 36%; }
 body.person-hud .instruments { display: none; }
 /* Aufmerksamkeit der Wachen */
 #stealth { display: inline-flex; align-items: center; gap: 8px; margin: 6px auto 2px; padding: 4px 10px; border-radius: 12px; background: rgba(10,20,30,.55); }
-#stealth span { font-size: 20px; }
 #stealth b { display: block; width: 140px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.2); overflow: hidden; }
-#stealth i { display: block; height: 100%; width: 0; transition: width .15s, background .3s; }
-#stealth.alarm { animation: blink .5s steps(2) infinite; }
+#stealth b i { display: block; height: 100%; width: 0; transition: width .15s, background .3s; }
+#stealth em { display: none; font-style: normal; font-size: 18px; }
+#stealth.alarm em { display: inline; animation: blink .5s steps(2) infinite; }
+#stealth.alarm b { box-shadow: 0 0 0 1px #ff4b3a; }
+/* Licht-Auge: wie gut man gerade zu sehen ist */
+#stealth .eye { display: inline-flex; align-items: center; gap: 6px; min-width: 104px; }
+#stealth .eye[hidden] { display: none; }
+#stealth .eye i { flex: none; width: 18px; height: 18px; border-radius: 50%; box-sizing: border-box; display: grid; place-items: center; font-style: normal; font-size: 17px; line-height: 1; }
+#stealth .eye small { font-size: 11px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; white-space: nowrap; }
+#stealth .eye.dark i { background: #22272d; border: 2px solid #5d6670; }
+#stealth .eye.dark small { color: #9aa3ad; }
+#stealth .eye.dim i { background: linear-gradient(90deg, #ffd23a 50%, #22272d 50%); border: 2px solid #ffd23a; }
+#stealth .eye.dim small { color: #ffd23a; }
+#stealth .eye.lit i { background: #fff; border: 2px solid #fff; animation: eye-lit .7s ease-in-out infinite alternate; }
+#stealth .eye.lit small { color: #fff; }
+#stealth .eye.hide small { color: #7ad36b; }
+@keyframes eye-lit { from { box-shadow: 0 0 4px 1px rgba(255,248,215,.6); } to { box-shadow: 0 0 14px 5px rgba(255,248,215,.95); } }
+/* Pfeile am Bildrand zu misstrauischen Wachen außerhalb des Bildes */
+.ops-edge { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 3; }
+.ops-edge[hidden] { display: none; }
+.ops-edge b { position: absolute; left: -15px; top: -15px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgba(0,0,0,.6); font-size: 17px; font-weight: 900; line-height: 1; }
+.ops-edge i { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; }
+.ops-edge i::after { content: ''; position: absolute; right: 0; top: 50%; margin-top: -7px; border: 7px solid transparent; border-left: 10px solid currentColor; border-right: 0; }
+.ops-edge.q { color: #ffd23a; }
+.ops-edge.s { color: #ff9a2e; }
+.ops-edge.x { color: #ff3b2f; }
+.ops-edge.x b { box-shadow: 0 0 0 2px #ff3b2f; animation: blink .5s steps(2) infinite; }
 /* Höhenband beim Springen */
 #ops-alt { position: absolute; left: max(16px, var(--safe-l)); top: 36%; transform: translateY(-50%); width: 78px; padding: 8px 6px 10px; border-radius: 12px; background: rgba(10,20,30,.55); text-align: center; font-variant-numeric: tabular-nums; }
 #ops-alt .cap { font-size: 10px; letter-spacing: 1.5px; opacity: .75; font-weight: 700; }
@@ -209,6 +233,7 @@ body.touch #ops-map-btn { top: auto; left: max(28px, var(--safe-l)); bottom: cal
 #ops-map .legend .me { background: #4fc3ff; }
 #ops-map .legend .goal { border: 2px solid #3ddc5a; box-sizing: border-box; }
 #ops-map .legend .hole { border: 2px solid #ffd84a; box-sizing: border-box; }
+#ops-map .legend .flood { background: radial-gradient(rgba(255,236,170,.95), rgba(255,236,170,.3)); }
 #ops-map .legend .beam { background: rgba(255,230,140,.4); border: 1px dashed #ffe68c; box-sizing: border-box; }
 #ops-map .legend .route { width: 16px; height: 0; border-top: 2px dashed #ff6e5a; border-radius: 0; }
 

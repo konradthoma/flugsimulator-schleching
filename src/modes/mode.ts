@@ -21,6 +21,8 @@ export interface ModeCtx {
   readonly sound: Sound;
   readonly touch: TouchControls;
   readonly ops: OpsHud;
+  /** Kamera (für Hinweise am Bildrand) */
+  readonly camera: THREE.PerspectiveCamera;
   readonly vehicle: VehiclePhysics;
   readonly stats: VehicleStats;
   readonly state: FlightState;
