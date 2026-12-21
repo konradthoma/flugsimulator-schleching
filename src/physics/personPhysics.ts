@@ -17,6 +17,23 @@ export const AUTO_OPEN = 220;
 export const FLARE_HEIGHT = 12;
 
 /**
+ * Gangarten zu Fuß an einem Ort: Reglerstellung, Tempo, Handy-Joystick und was die Wachen davon merken.
+ * - Regler (W/S bzw. Handy): unter `sneakBelow` schleichen, über `runAbove` rennen, dazwischen gehen.
+ * - `vis`: wie auffällig man ist (für Licht und Nähe), `noise`: so weit hört man einen (m).
+ */
+export const GAIT = {
+  sneakBelow: 0.34,
+  runAbove: 0.72,
+  /** Höchsttempo (m/s) */
+  speed: { sneak: 1.7, walk: 3.6, run: 7 },
+  /** Reglerstellung, die der Handy-Joystick setzt; unter `touchSneakBelow` Ausschlag wird geschlichen */
+  touch: { sneak: 0.2, walk: 0.5, run: 0.9 },
+  touchSneakBelow: 0.6,
+  vis: { crouchStill: 0.25, still: 0.5, sneak: 0.45, walk: 1, run: 1.4 },
+  noise: { still: 0, sneak: 2.5, walk: 9, run: 28 },
+} as const;
+
+/**
  * Bewegung des Springers: freier Fall, Gleitschirm und zu Fuß.
  * - Freier Fall: ←/→ drehen, ↑ schneller vorwärts gleiten („tracken“), ↓ bremsen.
  * - Schirm: ←/→ Kurven, ↓ Steuerleinen ziehen (langsamer, kurz vor dem Boden abfangen), ↑ schneller.
@@ -70,12 +87,22 @@ export class PersonPhysics implements VehiclePhysics {
 
   get gait(): Gait {
     if (this.mode !== 'foot' || this.speed < 0.3) return 'still';
-    if (this.sneakKey || this.throttle < 0.34) return 'sneak';
-    return this.throttle > 0.72 ? 'run' : 'walk';
+    if (this.crouched) return 'sneak';
+    return this.throttle > GAIT.runAbove ? 'run' : 'walk';
   }
 
   get crouched() {
-    return this.mode === 'foot' && (this.sneakKey || this.throttle < 0.34);
+    return this.mode === 'foot' && (this.sneakKey || this.throttle < GAIT.sneakBelow);
+  }
+
+  /** Gewählte Gangart, auch im Stehen (für die Anzeige) */
+  get chosenGait(): Exclude<Gait, 'still'> {
+    return this.crouched ? 'sneak' : this.throttle > GAIT.runAbove ? 'run' : 'walk';
+  }
+
+  /** Höchsttempo der gewählten Gangart (m/s) */
+  private get topSpeed() {
+    return GAIT.speed[this.chosenGait];
   }
 
   get headingDeg() {
@@ -231,8 +258,8 @@ export class PersonPhysics implements VehiclePhysics {
     const st = this.steer;
     if (st) {
       // Handy: wenig Ausschlag = schleichen, ganz = gehen, Renn-Knopf = rennen
-      if (st.amount > 0.05) this.throttle = this.runKey ? 0.9 : st.amount < 0.6 ? 0.2 : 0.5;
-      const top = this.crouched ? 1.7 : this.throttle > 0.72 ? 7 : 3.6;
+      if (st.amount > 0.05) this.throttle = this.runKey ? GAIT.touch.run : st.amount < GAIT.touchSneakBelow ? GAIT.touch.sneak : GAIT.touch.walk;
+      const top = this.topSpeed;
       if (st.amount > 0.05) {
         let diff = headingOf(st.x, st.z) - this.heading;
         diff = wrapAngle(diff);
@@ -242,7 +269,7 @@ export class PersonPhysics implements VehiclePhysics {
     } else {
       this.throttle = THREE.MathUtils.clamp(this.throttle + c.throttle * 0.8 * dt, 0, 1);
       this.heading -= c.roll * 2.2 * dt;
-      const top = this.crouched ? 1.7 : this.throttle > 0.72 ? 7 : 3.6;
+      const top = this.topSpeed;
       const ahead = -c.pitch;
       this.getForward(this.fwd);
       const side = c.yaw;

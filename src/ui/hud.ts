@@ -1,5 +1,6 @@
 import { fmt1 } from '../util/format';
 import { compass8 } from '../util/geo';
+import type { EyeState } from '../game/infiltration';
 const $ = (id: string) => document.getElementById(id)!;
 
 /** Zuletzt geschriebene Werte je Element und Eigenschaft: ins DOM wird nur bei Änderung geschrieben */
@@ -61,6 +62,9 @@ const KEYS_HELI = `
   <kbd>A</kbd>/<kbd>D</kbd> seitwärts fliegen<br />`;
 
 /** Die Anzeige über dem Spielbild. */
+/** Licht-Auge beim Schleichen */
+const EYE_TEXT: Record<EyeState, string> = { hide: 'Versteckt', dark: 'Dunkel', dim: 'Halbdunkel', lit: 'Im Licht' };
+
 export class Hud {
   private speed = $('hud-speed');
   private alt = $('hud-alt');
@@ -170,18 +174,29 @@ export class Hud {
   }
 
   private stealth = $('stealth');
-  private stealthBar = this.stealth.querySelector<HTMLElement>('i')!;
-  private stealthIcon = this.stealth.querySelector<HTMLElement>('span')!;
+  private stealthBar = this.stealth.querySelector<HTMLElement>('b i')!;
+  private stealthEye = this.stealth.querySelector<HTMLElement>('.eye')!;
+  private stealthEyeDot = this.stealthEye.querySelector<HTMLElement>('i')!;
+  private stealthEyeText = this.stealthEye.querySelector<HTMLElement>('small')!;
 
-  /** Anzeige, wie sehr die Wachen gerade aufmerksam sind (null = ausblenden) */
-  setStealth(level: number | null, alarm: boolean) {
+  /**
+   * Anzeige beim Schleichen (null = ausblenden): Licht-Auge (wie gut man zu sehen ist) und
+   * Verdachtsbalken (wie aufmerksam die Wachen sind). Bei Alarm zeigt der Balken, wie lange er noch dauert.
+   */
+  setStealth(level: number | null, alarm: boolean, eye: EyeState | null = null, alarmLeft = 1) {
     const el = this.stealth;
     if (changed(el, 'hidden', String(level === null))) el.hidden = level === null;
     if (level === null) return;
     if (changed(el, 'alarm', String(alarm))) el.classList.toggle('alarm', alarm);
-    style(this.stealthBar, 'width', `${Math.round((alarm ? 1 : level) * 100)}%`);
+    style(this.stealthBar, 'width', `${Math.round((alarm ? alarmLeft : level) * 100)}%`);
     style(this.stealthBar, 'background', alarm || level > 0.6 ? '#ff4b3a' : level > 0.25 ? '#ffd23a' : '#7ad36b');
-    text(this.stealthIcon, alarm ? '🚨' : level > 0.6 ? '👁' : level > 0.25 ? '👀' : '🤫');
+    const e = this.stealthEye;
+    if (changed(e, 'eye', String(eye))) {
+      e.hidden = eye === null;
+      e.className = `eye ${eye ?? ''}`;
+      this.stealthEyeDot.textContent = eye === 'hide' ? '🌿' : '';
+      this.stealthEyeText.textContent = eye ? EYE_TEXT[eye] : '';
+    }
   }
 
   /** Uhrzeit, Wetter und Wind */

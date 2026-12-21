@@ -66,6 +66,9 @@ export class NachtfalkeMode implements GameMode {
     } else if (ev?.type === 'alarm') {
       sound.fail();
       msgs.set('flash', '🚨 Alarm! Du wurdest entdeckt – lauf und versteck dich!', 3500);
+    } else if (ev?.type === 'alarmEnded') {
+      sound.notice();
+      msgs.set('flash', 'Alarm vorbei – die Wachen kehren auf ihre Wege zurück', 3500);
     } else if (ev?.type === 'done') {
       const unlocked = !save.owned.includes('mig29');
       if (unlocked) save.owned.push('mig29');
@@ -80,7 +83,7 @@ export class NachtfalkeMode implements GameMode {
     const st = infil.ops(v, personAgl);
     this.opsState = done || !infil.active ? null : st;
     const sneaking = infil.active && SNEAKING.includes(infil.phase);
-    ctx.hud.setStealth(sneaking ? infil.suspicion : null, infil.alarm);
+    ctx.hud.setStealth(sneaking ? infil.suspicion : null, infil.alarm, infil.eye, infil.alarmLeft);
     ctx.top(big, done ? m.name : `🎯 ${st.objective}`, done ? undefined : infil.target(v.position));
   }
 
@@ -102,6 +105,9 @@ export class NachtfalkeMode implements GameMode {
           }
         : null,
     );
+    // Pfeile am Bildrand zu misstrauischen Wachen außerhalb des Bildes
+    const sneaking = opsOn && infil.active && SNEAKING.includes(infil.phase);
+    ctx.ops.setAlerts(sneaking ? infil.guards.alertGuards() : null, ctx.camera, v.position);
     const live = ctx.state === 'flying' && !ctx.paused;
     const agl = v.position.y - ctx.world.terrain.heightAt(v.position.x, v.position.z) - HIP;
     ctx.touch.setAction(live ? infil.actionLabel(v.position, agl) : null);

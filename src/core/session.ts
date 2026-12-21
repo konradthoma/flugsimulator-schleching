@@ -51,6 +51,9 @@ export class Session implements ModeCtx {
   /** Meldung in der Bildmitte: Ergebnis, Pause, Gebietsgrenze, Kurzmeldung, Hinweis */
   readonly msgs = new Messages((t) => this.hud.setMessage(t));
   readonly ops = new OpsHud();
+  get camera() {
+    return this.view.camera;
+  }
   readonly cockpit = new Cockpit(this.touch.enabled);
   readonly menu: PlaneMenu;
   readonly controls = new ControlReader(this.input, this.touch);
