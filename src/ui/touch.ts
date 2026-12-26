@@ -197,8 +197,8 @@ export class TouchControls {
     slider.querySelector('span')!.textContent = kind === 'heli' ? 'Rotor' : kind === 'glider' ? 'Klappen' : 'Gas';
   }
 
-  /** Großer Aktionsknopf (springen, Schirm öffnen, abfangen, einsteigen); null = ausblenden */
-  setAction(a: { icon: string; text: string } | null) {
+  /** Großer Aktionsknopf (springen, Schirm öffnen, abfangen, einsteigen); null = ausblenden; hot = überhitzt (Laser) */
+  setAction(a: { icon: string; text: string } | null, hot = false) {
     const b = this.actionBtn;
     if (!b) return;
     if (b.hidden !== (a === null)) b.hidden = a === null;
@@ -206,6 +206,7 @@ export class TouchControls {
       this.actionHeld = false;
       return;
     }
+    b.classList.toggle('hot', hot);
     const html = `${a.icon}<small>${a.text}</small>`;
     if (b.dataset.html !== html) {
       b.dataset.html = html;

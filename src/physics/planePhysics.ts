@@ -120,12 +120,13 @@ export class PlanePhysics implements VehiclePhysics {
       this.level(THREE.MathUtils.clamp(pitch, 0, 0.3));
     } else {
       // --- Drehen in der Luft ---
+      const boost = s.turnBoost ?? 1;
       let rollInput = c.roll * s.rollRate * effect;
       let pitchInput = c.pitch * s.pitchRate * effect;
 
       if (c.assist) {
         // Wenn nicht gesteuert wird, sanft zurück in die Waagerechte
-        if (c.roll === 0) rollInput += -this.bank * 1.2;
+        if (c.roll === 0) rollInput += -this.bank * 1.2 * boost;
         // Nicht weiter als 60° kippen
         if (Math.abs(this.bank) > 1.05 && Math.sign(c.roll) === Math.sign(this.bank)) rollInput = 0;
         // wenig Gas = sanfter Sinkflug (zum Landen), sonst geradeaus
@@ -140,7 +141,7 @@ export class PlanePhysics implements VehiclePhysics {
       // Schräglage -> Kurve (wie bei einer echten Kurve: g * tan(Schräglage) / v)
       const bank = THREE.MathUtils.clamp(this.bank, -1.3, 1.3);
       // (Geschwindigkeit nach oben begrenzt, damit auch schnelle Jets im kleinen Gebiet wenden können)
-      const turnRate = (G * Math.tan(bank)) / THREE.MathUtils.clamp(this.speed, 15, 70);
+      const turnRate = ((G * Math.tan(bank)) / THREE.MathUtils.clamp(this.speed, 15, 70)) * boost;
       this.tmpQ.setFromAxisAngle(WORLD_UP, -turnRate * dt);
       this.quaternion.premultiply(this.tmpQ);
 

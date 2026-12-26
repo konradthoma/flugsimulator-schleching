@@ -116,7 +116,7 @@ export class PlaneMenu {
   private blocker(): string | null {
     const v = getVehicle(this.save.plane);
     if (!this.save.owned.includes(v.id)) return 'Erst im Hangar kaufen';
-    if (this.save.mode === 'missions' && this.mission.anyVehicle) return null;
+    if (this.save.mode === 'missions' && this.mission.provided) return null;
     if (this.save.mode === 'missions' && this.mission.heliOnly && v.kind !== 'heli') return 'Dafür brauchst du einen Hubschrauber 🚁';
     if (this.save.mode === 'missions' && this.mission.waterBomber && !(v.kind === 'heli' || (v.kind === 'plane' && v.amphibian))) return 'Dafür brauchst du den Pelikan oder einen Hubschrauber 🚒';
     return null;
@@ -192,8 +192,8 @@ export class PlaneMenu {
     const blocker = this.blocker();
     this.startBtn.dataset.action = 'start';
     this.startBtn.disabled = !!blocker;
-    const jump = s.mode === 'missions' && this.mission.anyVehicle;
-    this.startBtn.textContent = blocker ?? (jump ? `Los geht's – Absprung! 🪂` : `Los geht's mit ${getVehicle(s.plane).name}! ${ICON[getVehicle(s.plane).kind]}`);
+    const provided = s.mode === 'missions' ? this.mission.provided : undefined;
+    this.startBtn.textContent = blocker ?? (provided ? provided.start : `Los geht's mit ${getVehicle(s.plane).name}! ${ICON[getVehicle(s.plane).kind]}`);
   }
 
   private renderPlay(): string {
@@ -220,17 +220,15 @@ export class PlaneMenu {
           return `<button class="mission${m.id === s.mission ? ' selected' : ''}" data-mission="${m.id}">
             <b>${m.name}${done !== undefined ? ' ✅' : ''}</b>
             <small>${esc(m.description)}</small>
-            <span class="tags">${m.heliOnly ? '<i>🚁 nur Hubschrauber</i>' : ''}${m.waterBomber ? '<i>🚒 Pelikan oder 🚁</i>' : ''}${m.anyVehicle ? '<i>🪂 Fallschirm, zu Fuß und MiG-29</i>' : ''}<i>${reward}</i>${done !== undefined ? `<i>Bestzeit ${formatTime(done)}</i>` : ''}</span>
+            <span class="tags">${m.heliOnly ? '<i>🚁 nur Hubschrauber</i>' : ''}${m.waterBomber ? '<i>🚒 Pelikan oder 🚁</i>' : ''}${m.provided ? `<i>${m.provided.tag}</i>` : ''}<i>${reward}</i>${done !== undefined ? `<i>Bestzeit ${formatTime(done)}</i>` : ''}</span>
           </button>`;
         })
         .join('')}</div>`;
     }
 
-    const provided = s.mode === 'missions' && this.mission.anyVehicle;
+    const provided = s.mode === 'missions' ? this.mission.provided : undefined;
     if (provided) {
-      html += `<p class="hint">🪂 Für diese Mission brauchst du kein eigenes Fluggerät: Du springst aus einer Hercules ab und fliegst mit der erbeuteten MiG-29 zurück.<br />
-        🌆 Die Mission spielt immer in der Abenddämmerung (Uhrzeit unten gilt hier nicht). Die Wachen sehen dich nur in ihren Lichtkegeln, hören dich aber, wenn du nicht schleichst.<br />
-        ${document.body.classList.contains('touch') ? 'Steuerung: Joystick in die Richtung schieben, in die du laufen willst (wenig = schleichen, ganz = gehen), 🏃 halten = rennen, 🧎 = ducken. Grüner Knopf = Aktion; am Schirm kurz vor dem Boden halten = abfangen.' : 'Steuerung: Pfeiltasten laufen und lenken, W/S Tempo, Shift schleichen, E Aktion (springen, Schirm öffnen, einsteigen); am Schirm ↓ oder E halten = abfangen.'}</p>`;
+      html += `<p class="hint">${provided.hint(document.body.classList.contains('touch'))}</p>`;
     } else {
       html += `<h2>Dein Fluggerät</h2><div class="cards">${this.ownedVehicles()
         .map((x) => this.vehicleCard(x, x.id === v.id, false))

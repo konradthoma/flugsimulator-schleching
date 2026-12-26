@@ -109,7 +109,13 @@ export class Infiltration {
       description:
         'Spring aus der Hercules ab, lande mit dem Fallschirm bei der feindlichen Basis, schleich dich an den Wachen vorbei, stiehl die MiG-29 und flieg sie nach Hause. Es ist Nacht: Die Wachen sehen dich nur im Licht – im Flutlicht, im Kegel ihrer Taschenlampen und Suchscheinwerfer – oder wenn du ihnen zu nahe kommst. Halte dich im Dunkeln. Keine Waffen – wer erwischt wird, ist gefangen.',
       reward: 250,
-      anyVehicle: true,
+      provided: {
+        tag: '🪂 Fallschirm, zu Fuß und MiG-29',
+        start: `Los geht's – Absprung! 🪂`,
+        hint: (touch) => `🪂 Für diese Mission brauchst du kein eigenes Fluggerät: Du springst aus einer Hercules ab und fliegst mit der erbeuteten MiG-29 zurück.<br />
+        🌆 Die Mission spielt immer in der Abenddämmerung (Uhrzeit unten gilt hier nicht). Die Wachen sehen dich nur in ihren Lichtkegeln, hören dich aber, wenn du nicht schleichst.<br />
+        ${touch ? 'Steuerung: Joystick in die Richtung schieben, in die du laufen willst (wenig = schleichen, ganz = gehen), 🏃 halten = rennen, 🧎 = ducken. Grüner Knopf = Aktion; am Schirm kurz vor dem Boden halten = abfangen.' : 'Steuerung: Pfeiltasten laufen und lenken, W/S Tempo, Shift schleichen, E Aktion (springen, Schirm öffnen, einsteigen); am Schirm ↓ oder E halten = abfangen.'}`,
+      },
       start: { position: this.hercPos.clone(), heading: this.hercHeading, onGround: false },
       steps: [],
     };

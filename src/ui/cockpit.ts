@@ -35,6 +35,7 @@ export class Cockpit {
   private g: CanvasRenderingContext2D;
   private yawString: HTMLDivElement;
   private kind: VehicleKind | null = null;
+  private openView = false;
   private shown = false;
   get visible() {
     return this.shown;
@@ -121,8 +122,10 @@ export class Cockpit {
     if (on) this.layout();
   }
 
-  setKind(kind: VehicleKind) {
+  /** openView: Kanzel ohne Mittelstrebe und breite Holme (Jets mit Fadenkreuz) */
+  setKind(kind: VehicleKind, openView = false) {
     this.kind = kind;
+    this.openView = openView;
     this.yawString.hidden = !this.shown || kind !== 'glider';
     if (this.shown) this.layout();
   }
@@ -179,8 +182,8 @@ export class Cockpit {
       g.moveTo(W * 0.96, top);
       g.lineTo(W * 0.88, -10);
       g.stroke();
-    } else if (this.portrait) {
-      // Hochformat: schmale Holme ganz am Rand, keine Mittelstrebe (sonst ist die Sicht halbiert)
+    } else if (this.portrait || this.openView) {
+      // Hochformat und Jets mit Fadenkreuz: schmale Holme ganz am Rand, keine Mittelstrebe (sonst ist die Sicht halbiert)
       const roof = Math.min(40, H * 0.04);
       g.fillRect(0, 0, W, roof);
       g.beginPath();

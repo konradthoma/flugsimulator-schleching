@@ -3,6 +3,7 @@ import type { OpsState } from '../game/infiltration';
 import type { GuardAlert } from '../game/guards';
 import type { EnemyBase } from '../world/enemybase';
 import { BEAM_REACH } from '../world/base/lights';
+import { EdgeArrows, EdgeItem } from './edgeArrows';
 
 /**
  * Einsatz-Anzeigen für „Operation Nachtfalke“, wie in einem Spiel statt in Sätzen:
@@ -21,10 +22,7 @@ export class OpsHud {
   private mapBtn: HTMLButtonElement;
   private mapBox: HTMLDivElement;
   private canvas: HTMLCanvasElement;
-  private edges: { el: HTMLDivElement; key: string }[] = [];
-  private edgeTmp = new THREE.Vector3();
-  private edgeNdc = new THREE.Vector3();
-  private edgeList: { x: number; z: number; kind: GuardAlert; d: number }[] = [];
+  private arrows = new EdgeArrows();
   private mapOpen = false;
   private toggleRequest = false;
   private last = '';
@@ -93,66 +91,9 @@ export class OpsHud {
    * null = alle ausblenden.
    */
   setAlerts(list: readonly { pos: THREE.Vector3; kind: GuardAlert }[] | null, camera: THREE.Camera, player: THREE.Vector3) {
-    const shown = this.edgeList;
-    shown.length = 0;
-    if (list) {
-      const v = this.edgeTmp;
-      for (const a of list) {
-        const d = Math.hypot(a.pos.x - player.x, a.pos.z - player.z);
-        if (d > EDGE_RANGE) continue;
-        // in Kamera-Koordinaten: x rechts, y oben, z nach hinten
-        v.set(a.pos.x, a.pos.y + 2.2, a.pos.z).applyMatrix4(camera.matrixWorldInverse);
-        if (v.z < 0) {
-          const p = this.edgeNdc.copy(v).applyMatrix4(camera.projectionMatrix);
-          if (Math.abs(p.x) < 0.94 && Math.abs(p.y) < 0.9) continue; // im Bild: das Symbol über der Wache reicht
-        }
-        shown.push({ x: v.x, z: v.z, kind: a.kind, d });
-      }
-      // wichtigste zuerst: verfolgt, sucht, misstrauisch; dann die nächsten
-      shown.sort((a, b) => EDGE_RANK[a.kind] - EDGE_RANK[b.kind] || a.d - b.d);
-    }
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    const touch = document.body.classList.contains('touch');
-    for (let i = 0; i < EDGE_MAX; i++) {
-      let e = this.edges[i];
-      const a = shown[i];
-      if (!a) {
-        if (e && !e.el.hidden) e.el.hidden = true;
-        continue;
-      }
-      if (!e) {
-        const el = document.createElement('div');
-        el.className = 'ops-edge';
-        el.innerHTML = '<i></i><b></b>';
-        document.body.appendChild(el);
-        e = this.edges[i] = { el, key: '' };
-      }
-      // Richtung wie auf einem Radar von oben: oben = vorn, unten = hinter dir, Seiten = links/rechts
-      let dx = a.x;
-      let dy = a.z;
-      if (Math.abs(dx) < 1e-3 && Math.abs(dy) < 1e-3) dx = 1;
-      const len = Math.hypot(dx, dy);
-      dx /= len;
-      dy /= len;
-      // Ränder frei lassen: oben die Anzeigen, unten am Handy Joystick und Knöpfe
-      const mx = w / 2 - 34;
-      const top = h / 2 - Math.min(96, h * 0.22);
-      const bottom = h / 2 - (touch ? Math.min(250, h * 0.3) : 110);
-      const t = Math.min(mx / Math.max(Math.abs(dx), 1e-6), (dy < 0 ? top : bottom) / Math.max(Math.abs(dy), 1e-6));
-      const x = Math.round(w / 2 + dx * t);
-      const y = Math.round(h / 2 + dy * t);
-      const ang = Math.round((Math.atan2(dy, dx) * 180) / Math.PI);
-      const key = `${a.kind}|${x}|${y}|${ang}`;
-      if (key !== e.key) {
-        e.key = key;
-        e.el.className = `ops-edge ${a.kind}`;
-        e.el.style.transform = `translate(${x}px, ${y}px)`;
-        (e.el.firstChild as HTMLElement).style.transform = `rotate(${ang}deg)`;
-        (e.el.lastChild as HTMLElement).textContent = EDGE_TEXT[a.kind];
-      }
-      if (e.el.hidden) e.el.hidden = false;
-    }
+    if (!list) return this.arrows.update(null, camera, player);
+    const items: EdgeItem[] = list.map((a) => ({ x: a.pos.x, y: a.pos.y + 2.2, z: a.pos.z, kind: a.kind, text: EDGE_TEXT[a.kind], rank: EDGE_RANK[a.kind] }));
+    this.arrows.update(items, camera, player, EDGE_RANGE);
   }
 
   /** Lageplan auf- oder zuklappen (Taste L) */
@@ -524,8 +465,7 @@ export interface MapInfo {
   routes: { u: number; v: number }[][];
 }
 
-/** Pfeile am Bildrand: höchstens so viele, bis zu dieser Entfernung (m) */
-const EDGE_MAX = 4;
+/** Pfeile am Bildrand zu Wachen: bis zu dieser Entfernung (m), wichtigste zuerst (verfolgt, sucht, misstrauisch) */
 const EDGE_RANGE = 160;
 const EDGE_RANK: Record<GuardAlert, number> = { x: 0, s: 1, q: 2 };
 const EDGE_TEXT: Record<GuardAlert, string> = { x: '!', s: '!?', q: '?' };

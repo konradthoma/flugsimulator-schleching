@@ -266,6 +266,49 @@ export class Sound {
     glide(this.sirenNodes.gain.gain, on ? 0.035 * volume : 0, ctx.currentTime, 0.3);
   }
 
+  private laserNodes?: { osc: OscillatorNode; gain: GainNode };
+
+  /** Dauerton der Laserkanone; höher, wenn der Strahl trifft */
+  laser(active: boolean, hitting: boolean) {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    if (!this.laserNodes) {
+      if (!active) return;
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.value = 420;
+      const wobble = ctx.createOscillator();
+      wobble.frequency.value = 38;
+      const depth = ctx.createGain();
+      depth.gain.value = 60;
+      wobble.connect(depth).connect(osc.frequency);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 1300;
+      filter.Q.value = 0.8;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      osc.connect(filter).connect(gain).connect(ctx.destination);
+      osc.start();
+      wobble.start();
+      this.laserNodes = { osc, gain };
+    }
+    glide(this.laserNodes.osc.frequency, hitting ? 640 : 420, ctx.currentTime, 0.04);
+    glide(this.laserNodes.gain.gain, active && this.enabled ? 0.05 : 0, ctx.currentTime, 0.02);
+  }
+
+  /** Laser überhitzt */
+  overheat() {
+    this.tone(330, 0, 0.12, 'square', 0.06);
+    this.tone(247, 0.13, 0.25, 'square', 0.06);
+  }
+
+  /** Ziel explodiert */
+  boom() {
+    this.tone(150, 0, 0.35, 'sawtooth', 0.16);
+    this.tone(75, 0.03, 0.6, 'triangle', 0.22);
+  }
+
   crash() {
     this.tone(110, 0, 0.5, 'sawtooth', 0.2);
     this.tone(70, 0.05, 0.7, 'square', 0.12);

@@ -16,6 +16,8 @@ import { FireMission } from '../game/firefight';
 import { Infiltration } from '../game/infiltration';
 import { CoinField } from '../game/coins';
 import { Race } from '../game/race';
+import { Laser } from '../game/laser';
+import { LaserRange } from '../game/laserRange';
 import { Traffic } from '../game/traffic';
 import { Missions } from '../game/missions';
 
@@ -77,9 +79,14 @@ export async function buildWorld(scene: THREE.Scene) {
   scene.add(fire.group);
   missions.list.push(fire.mission);
   missions.list.push(infil.mission);
+  const laser = new Laser(terrain, lowDetail);
+  scene.add(laser.group);
+  const laserRange = new LaserRange(terrain, airfield);
+  scene.add(laserRange.group);
+  missions.list.push(laserRange.mission);
   const places = new PlaceNames(terrain, airfield);
 
-  return { scene, sky, terrain, terrainRenderer, airfield, alarm, castle, missions, infil, scenery, coins, race, traffic, shadow, explosion, wind, volcano, airmass, nightLights, launch, fire, places };
+  return { scene, sky, terrain, terrainRenderer, airfield, alarm, castle, missions, infil, scenery, coins, race, traffic, shadow, explosion, wind, volcano, airmass, nightLights, launch, fire, laser, laserRange, places };
 }
 
 export type World = Awaited<ReturnType<typeof buildWorld>>;

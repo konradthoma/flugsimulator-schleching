@@ -12,6 +12,10 @@ export interface PlaneStats extends VehicleBase {
   pitchRate: number;
   rollRate: number;
   yawRate: number;
+  /** Engere Kurven bei gleicher Schräglage und schnelleres Aufrichten mit Flughilfe (1 = wie alle) */
+  turnBoost?: number;
+  /** Mündung der Laserkanone (Modellkoordinaten); feuern kann sie nur in den passenden Missionen */
+  laserMuzzle?: [number, number, number];
   /** Amphibium: kann auf Seen landen und dabei Löschwasser aufnehmen */
   amphibian?: boolean;
   /** Nicht zu kaufen: wird durch diese Mission freigeschaltet */
@@ -116,6 +120,33 @@ export const PLANES: PlaneStats[] = [
     build: buildMig29,
   },
 ];
+
+/**
+ * Experimenteller Abfangjäger mit Laserkanone. Wird von der Mission gestellt und steht deshalb
+ * (noch) nicht in der Liste zum Auswählen.
+ */
+export const STURMFALKE: PlaneStats = {
+  id: 'sturmfalke',
+  kind: 'plane',
+  price: 1500,
+  agility: 1,
+  size: 15,
+  name: 'Sturmfalke',
+  description: 'Experimenteller Abfangjäger. Schneller und wendiger als alles andere am Himmel.',
+  thrust: 45,
+  maxSpeed: 320, // ca. 1150 km/h
+  stallSpeed: 50,
+  pitchRate: 1.4,
+  rollRate: 3,
+  yawRate: 0.4,
+  turnBoost: 3,
+  cameraDistance: 28,
+  cameraFollow: 10,
+  unlockMission: 'invasion',
+  cockpit: [0, 1.2, -4.4],
+  laserMuzzle: [0, -0.45, -8.2],
+  build: buildSturmfalke,
+};
 
 export function getPlane(id: string): PlaneStats {
   return PLANES.find((p) => p.id === id) ?? PLANES[0];
@@ -316,6 +347,59 @@ export function buildMig29(): VehicleModel {
   const flameMat = new THREE.MeshBasicMaterial({ color: '#ffb347', transparent: true, opacity: 0.85 });
   const flames = [-1, 1].map((side) => add(new THREE.ConeGeometry(0.45, 2.6, 10).rotateX(Math.PI / 2).translate(0, 0, 1.3), flameMat, side * 0.95, -0.35, 6.6));
   return { model, flames };
+}
+
+/** Dunkler Pfeilflügler mit Entenflügeln, blauen Triebwerken und Laser unter der Nase (Nase bei z = -9). */
+export function buildSturmfalke(): VehicleModel {
+  const hull = mat('#4d5966', 0.4, 0.35);
+  const panel = mat('#6d7d8c', 0.4, 0.3);
+  const dark = mat('#1d2329', 0.4, 0.3);
+  const glass = mat('#c98a2b', 0.12, 0.4);
+  const glow = new THREE.MeshBasicMaterial({ color: '#6fe3ff' });
+  const model = new THREE.Group();
+  const add = adder(model);
+
+  // Rumpf: spitze Nase, flacher Mittelteil
+  add(new THREE.ConeGeometry(0.62, 3.6, 8).rotateX(-Math.PI / 2).scale(1, 0.8, 1), panel, 0, 0.25, -7.2);
+  add(new THREE.CylinderGeometry(0.62, 1.05, 4.2, 8).rotateX(-Math.PI / 2).scale(1, 0.8, 1), hull, 0, 0.25, -3.3);
+  add(new THREE.BoxGeometry(2.5, 0.95, 7), hull, 0, 0.1, 2.2);
+  add(new THREE.SphereGeometry(0.52, 10, 6).scale(1, 0.85, 2.7), glass, 0, 0.85, -4.0); // Kanzel
+  add(new THREE.BoxGeometry(0.7, 0.4, 4.6), panel, 0, 0.72, -0.4); // Rücken
+  // Pfeilflügel und Entenflügel, Vorderkanten leuchten
+  const wedge = (pts: [number, number][], depth: number) =>
+    new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, z))), { depth, bevelEnabled: false }).rotateX(Math.PI / 2);
+  const wing = wedge([[0, -3.2], [5.6, 3.6], [5.6, 4.7], [2.6, 4.0], [0, 5.0]], 0.16);
+  const canard = wedge([[0, -0.9], [2.1, 0.7], [2.1, 1.2], [0, 0.9]], 0.1);
+  const edgeLen = Math.hypot(5.6, 6.8);
+  for (const side of [-1, 1]) {
+    add(wing.clone().scale(side, 1, 1), hull, side * 0.9, 0.18, 0.4);
+    add(canard.clone().scale(side, 1, 1), panel, side * 0.75, 0.42, -4.4);
+    const edge = add(new THREE.BoxGeometry(0.14, 0.1, edgeLen), glow, side * 3.7, 0.2, 0.6);
+    edge.rotation.y = side * Math.atan2(5.6, 6.8);
+    // Lufteinlass, Triebwerk und Düse
+    add(new THREE.BoxGeometry(0.95, 0.85, 2.6), dark, side * 1.15, -0.2, -0.9);
+    add(new THREE.CylinderGeometry(0.58, 0.6, 5.4, 10).rotateX(Math.PI / 2), panel, side * 0.95, -0.05, 3.6);
+    add(new THREE.CylinderGeometry(0.62, 0.5, 0.8, 10).rotateX(Math.PI / 2), dark, side * 0.95, -0.05, 6.5);
+    add(new THREE.TorusGeometry(0.5, 0.07, 6, 14), glow, side * 0.95, -0.05, 6.92);
+  }
+  // zwei nach außen geneigte Seitenleitwerke
+  const finShape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(3, 0), new THREE.Vector2(3.6, 2.3), new THREE.Vector2(2.5, 2.3)]);
+  const finGeo = new THREE.ExtrudeGeometry(finShape, { depth: 0.1, bevelEnabled: false }).rotateY(-Math.PI / 2);
+  for (const side of [-1, 1]) add(finGeo, panel, side * 1.2, 0.5, 2.9).rotation.z = -side * 0.42;
+  // Laserkanone unter der Nase
+  add(new THREE.CylinderGeometry(0.2, 0.26, 3.4, 8).rotateX(Math.PI / 2), dark, 0, -0.45, -6.2);
+  for (const z of [-7.4, -6.7, -6.0]) add(new THREE.TorusGeometry(0.25, 0.05, 6, 12), glow, 0, -0.45, z);
+  // Fahrwerk (nur am Boden zu sehen)
+  const gear = new THREE.Group();
+  model.add(gear);
+  const addGear = adder(gear);
+  for (const [x, z] of [[0, -4.6], [-1.5, 1.6], [1.5, 1.6]]) {
+    addGear(new THREE.CylinderGeometry(0.06, 0.06, 1.0, 6), dark, x, -0.7, z);
+    addGear(new THREE.CylinderGeometry(0.3, 0.3, 0.22, 10).rotateZ(Math.PI / 2), dark, x, -1.12, z);
+  }
+  const flameMat = new THREE.MeshBasicMaterial({ color: '#59b8ff', transparent: true, opacity: 0.85 });
+  const flames = [-1, 1].map((side) => add(new THREE.ConeGeometry(0.44, 3.4, 10).rotateX(Math.PI / 2).translate(0, 0, 1.7), flameMat, side * 0.95, -0.05, 6.9));
+  return { model, flames, parts: { gear } };
 }
 
 /**

@@ -16,6 +16,8 @@ export interface VehicleBase {
   agility: number;
   /** Abstand der Verfolgerkamera (m) */
   cameraDistance: number;
+  /** Wie straff die Kamera folgt (Standard 4); schnelle Jets brauchen mehr, sonst bleibt sie weit zurück */
+  cameraFollow?: number;
   /** Ungefähre Größe (für den Schatten) */
   size: number;
 }

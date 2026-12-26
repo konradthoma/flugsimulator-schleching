@@ -117,17 +117,18 @@ export class Hud {
   }
 
   /** Steuerungshilfe und Beschriftungen passend zum Fluggerät. */
-  setVehicleKind(kind: 'plane' | 'heli' | 'glider' | 'person', waterBomber = false, mission = false) {
+  setVehicleKind(kind: 'plane' | 'heli' | 'glider' | 'person', waterBomber = false, mission = false, laser = false) {
     this.throttleLabel.textContent = kind === 'heli' ? 'Rotor' : kind === 'glider' ? 'Klappen' : kind === 'person' ? 'Tempo' : 'Gas';
     this.controls.innerHTML = `<b>Steuerung</b> <small>(K zum Ein-/Ausblenden)</small><br />
       ${kind === 'heli' ? KEYS_HELI : kind === 'glider' ? KEYS_GLIDER : kind === 'person' ? KEYS_PERSON : KEYS_PLANE}
       ${mission && kind === 'plane' ? '<kbd>E</kbd> Aktion<br />' : ''}
+      ${laser ? '<kbd>Leertaste</kbd> oder <kbd>F</kbd> halten: Laser<br />' : ''}
       ${waterBomber ? '<kbd>B</kbd> Löschwasser abwerfen<br />' : ''}
       <kbd>C</kbd> Kamera wechseln (Cockpit mit Instrumenten)<br />
       <kbd>H</kbd> Flughilfe: <span class="opt-assist">an</span><br />
       <kbd>P</kbd> Pause<br />
       <kbd>T</kbd> Zeitraffer (1× · 1,5× · 2× · 3×)<br />
-      <kbd>Leertaste</kbd> Neustart<br />
+      <kbd>Leertaste</kbd> Neustart${laser ? ' (erst nach dem Ende)' : ''}<br />
       <kbd>M</kbd> Menü und Hangar`;
   }
 
