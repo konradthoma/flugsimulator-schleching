@@ -101,6 +101,15 @@ Stimmung: ca. 21:20 Uhr, kurz nach Sonnenuntergang, klare Sicht. Das Schloss ist
 | **3 Invasion** | UFOs, Wellen, Uhr, Schild, Kuppel, Sieg und Niederlage, Freischaltung | **Mission komplett spielbar** |
 | **4 Feinschliff** | Schwierigkeit nach Testflügen, Töne, Leistung am Handy | Fertige Mission |
 
+**Stand:** Schritt 1 ist fertig (PR #11), Schritt 2 ist gebaut.
+
+Abweichungen in Schritt 2:
+
+- Die Übungsziele sind eine eigene kleine Mission, „⚡ Erprobungsflug Sturmfalke“ mit 8 Drohnen (`src/game/laserRange.ts`, `src/modes/laserTrial.ts`). Sie bleibt als Training erhalten.
+- Der Sturmfalke steht erst im Hangar, wenn es in Schritt 3 die Mission zum Freischalten gibt. Dann auch den festen Menütext „Belohnung für … Nachtfalke“ ersetzen.
+- Die Laserhitze ist ein Ring um das Fadenkreuz statt eines Balkens, weil man dort ohnehin hinschaut.
+- Zusätzlich: Die Kamera folgt dem Sturmfalken straffer, und sein Cockpit hat keine Mittelstrebe vor dem Ziel.
+
 **Ausbau (später):** Leitschiff als Endgegner · Sterne-Wertung zusammen mit der geplanten Nachtfalke-Wertung · Schwierigkeitsstufen · Schlossgarten mit Brunnen
 
 ### Wo es im Code hinkommt

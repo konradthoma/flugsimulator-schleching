@@ -1,5 +1,5 @@
 /*
- * Aufbau: Grund → HUD → Menü → Touch → Cockpit → Einsatz (Nachtfalke),
+ * Aufbau: Grund → HUD → Menü → Touch → Cockpit → Einsatz (Nachtfalke) → Luftkampf,
  * danach die Anpassungen je Bildschirmgröße – jede Größe in genau einem Block am Ende.
  */
 
@@ -138,6 +138,9 @@ body.touch .label { width: 115px; font-size: 12px; }
 /* Aktionsknopf rückt nach rechts, wenn der Regler fehlt (Springer) */
 #touch.person-air .action-btn { right: max(24px, var(--safe-r)); }
 #touch.person-foot .action-btn { right: calc(max(24px, var(--safe-r)) + 92px); }
+/* Finger darf nur den Knopf selbst treffen: seine Beschriftung wird beim Halten neu geschrieben */
+.action-btn small { pointer-events: none; }
+.action-btn.hot { background: rgba(200,60,20,.8); border-color: #ff9a5a; }
 /* Springer zu Fuß: Renn- und Duckknopf statt Regler */
 .person-btns { position: absolute; right: max(24px, var(--safe-r)); bottom: max(28px, var(--safe-b)); display: flex; flex-direction: column; gap: 14px; }
 .person-btns button { width: 78px; height: 78px; border-radius: 50%; border: 2px solid rgba(255,255,255,.55); background: rgba(20,40,60,.5); color: #fff; font-size: 30px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; padding: 0; touch-action: none; }
@@ -237,6 +240,35 @@ body.touch #ops-map-btn { top: auto; left: max(28px, var(--safe-l)); bottom: cal
 #ops-map .legend .beam { background: rgba(255,230,140,.4); border: 1px dashed #ffe68c; box-sizing: border-box; }
 #ops-map .legend .route { width: 16px; height: 0; border-top: 2px dashed #ff6e5a; border-radius: 0; }
 
+/* ---------- Luftkampf ---------- */
+#combat { position: absolute; inset: 0; overflow: hidden; }
+#combat .cross, #combat .aim { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+#combat svg { position: absolute; left: -44px; top: -44px; width: 88px; height: 88px; fill: none; stroke: #bff4ff; stroke-width: 2.5; filter: drop-shadow(0 0 2px rgba(0,0,0,.8)); }
+#combat .track { stroke: rgba(255,255,255,.22); stroke-width: 4; }
+#combat .heat { stroke: #6fe3ff; stroke-width: 5; }
+#combat .dot { fill: currentColor; stroke: none; color: #bff4ff; }
+#combat .warm .heat { stroke: #ffb347; }
+#combat .locked svg { stroke: #ff4b3a; }
+#combat .locked .dot { color: #ff4b3a; }
+#combat .hot .heat { stroke: #ff4b3a; animation: blink .3s steps(2) infinite; }
+#combat .cross small { display: none; position: absolute; top: 46px; left: -60px; width: 120px; text-align: center; font-size: 13px; font-weight: 800; letter-spacing: 1px; color: #ff7a5a; }
+#combat .cross.hot small { display: block; }
+/* Rahmen um ein Ziel: vier Ecken */
+#combat .aim { --s: 20px; --c: rgba(255,190,90,.75); }
+#combat .aim.near { --c: #ffd23a; }
+#combat .aim.locked { --c: #ff4b3a; }
+#combat .aim i { position: absolute; left: calc(var(--s) / -2); top: calc(var(--s) / -2); width: var(--s); height: var(--s);
+  --h: linear-gradient(var(--c), var(--c));
+  background: var(--h) 0 0 / 30% 2px, var(--h) 0 0 / 2px 30%, var(--h) 100% 0 / 30% 2px, var(--h) 100% 0 / 2px 30%, var(--h) 0 100% / 30% 2px, var(--h) 0 100% / 2px 30%, var(--h) 100% 100% / 30% 2px, var(--h) 100% 100% / 2px 30%;
+  background-repeat: no-repeat; }
+#combat .aim span { position: absolute; left: -40px; width: 80px; top: calc(var(--s) / 2 + 3px); text-align: center; font-size: 12px; font-weight: 700; color: var(--c); font-variant-numeric: tabular-nums; }
+#combat .aim b { display: none; position: absolute; left: -22px; width: 44px; height: 5px; top: calc(var(--s) / -2 - 10px); border-radius: 3px; background: rgba(0,0,0,.5); overflow: hidden; }
+#combat .aim.hurt b { display: block; }
+#combat .aim u { display: block; height: 100%; background: #ff4b3a; }
+/* Handy: Ort weglassen, dort ist das Fadenkreuz */
+body.touch.combat #hud-place { display: none; }
+.ops-edge.aim-arrow { color: #ffd23a; }
+
 /* ======================================================================
  * Anpassungen je Bildschirmgröße
  * ====================================================================== */
@@ -328,4 +360,9 @@ body.touch #ops-map-btn { top: auto; left: max(28px, var(--safe-l)); bottom: cal
   #ops-alt .val b { font-size: 20px; }
   body.touch #ops-map-btn { width: 52px; height: 52px; font-size: 20px; left: calc(max(28px, var(--safe-l)) + 180px); bottom: max(28px, var(--safe-b)); }
   #ops-map { inset: 8px 8px; }
+  /* Luftkampf: Zeit und Ziel klein zwischen Instrumenten und Knöpfe, die Bildmitte bleibt frei */
+  body.touch.combat .instruments .weather-row, body.touch.combat #coin-pointer { display: none; }
+  body.touch.combat #top-center { left: calc(50% - 88px); top: max(10px, var(--safe-t)); width: 130px; }
+  body.touch.combat #score { font-size: 20px; }
+  body.touch.combat #score-sub { font-size: 11px; line-height: 1.25; }
 }

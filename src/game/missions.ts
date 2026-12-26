@@ -30,8 +30,15 @@ export interface Mission {
   heliOnly?: boolean;
   /** Nur mit Löschflugzeug oder Hubschrauber */
   waterBomber?: boolean;
-  /** Fluggerät wird von der Mission gestellt (Auswahl egal) */
-  anyVehicle?: boolean;
+  /** Fluggerät wird von der Mission gestellt (Auswahl egal): Texte dazu fürs Menü */
+  provided?: {
+    /** Kurzes Schild auf der Missionskarte */
+    tag: string;
+    /** Beschriftung des Startknopfs */
+    start: string;
+    /** Erklärung unter der Auswahl (HTML), passend zur Bedienung */
+    hint: (touch: boolean) => string;
+  };
   start: { position: THREE.Vector3; heading: number; onGround: boolean };
   steps: MissionStep[];
   /** Ganze Mission unter dieser Höhe über Grund fliegen */

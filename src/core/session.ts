@@ -23,6 +23,7 @@ import { TouchControls } from '../ui/touch';
 import { PlaneMenu } from '../ui/menu';
 import { Cockpit } from '../ui/cockpit';
 import { OpsHud } from '../ui/opsHud';
+import { CombatHud } from '../ui/combatHud';
 import { compass8, wrapDeg, bearingDeg, windFromDeg } from '../util/geo';
 import { fmtFactor, formatTime } from '../util/format';
 import { approach } from '../util/smooth';
@@ -34,8 +35,11 @@ import { VolcanoMode } from '../modes/volcano';
 import { StepMissionMode } from '../modes/stepMission';
 import { FireMode } from '../modes/fire';
 import { NachtfalkeMode } from '../modes/nachtfalke';
+import { LaserTrialMode } from '../modes/laserTrial';
 
 const TIME_SCALES = [1, 1.5, 2, 3];
+/** So lange nach dem Ende startet die Leertaste noch nicht neu, wenn sie vorher die Feuertaste war (s) */
+const RESTART_DELAY = 1.2;
 
 /**
  * Der laufende Flug: Zustand (Menü, Flug, Absturz, geschafft), Start und Ende,
@@ -51,6 +55,7 @@ export class Session implements ModeCtx {
   /** Meldung in der Bildmitte: Ergebnis, Pause, Gebietsgrenze, Kurzmeldung, Hinweis */
   readonly msgs = new Messages((t) => this.hud.setMessage(t));
   readonly ops = new OpsHud();
+  readonly combat = new CombatHud();
   get camera() {
     return this.view.camera;
   }
@@ -85,6 +90,8 @@ export class Session implements ModeCtx {
   private sceneryDirty = false;
   private skyTimer = 0;
   private outsideTime = 0;
+  /** Zeit seit dem Ende des Flugs (geschafft, gescheitert, abgestürzt) */
+  private endedFor = 0;
   private wasOnGround = false;
   /** Instrumente: Steigen, Wendezeiger, Kugel */
   private climb = 0;
@@ -108,7 +115,7 @@ export class Session implements ModeCtx {
     this.rig = new CameraRig(view.camera, world.terrain);
     view.panelSource = () => this.cockpit.panelHeight;
     world.volcano.onBlast = (d) => this.sound.rumble(THREE.MathUtils.clamp(1 - d / 12000, 0, 1));
-    this.modes = [new CoinsMode(this), new RaceMode(), new FreeMode(), new VolcanoMode(), new StepMissionMode(), new FireMode(this), new NachtfalkeMode(this)];
+    this.modes = [new CoinsMode(this), new RaceMode(), new FreeMode(), new VolcanoMode(), new StepMissionMode(), new FireMode(this), new NachtfalkeMode(this), new LaserTrialMode(this)];
     this.mode = this.modeFor(save.mode, null);
 
     this.stats = getVehicle(save.plane);
@@ -143,7 +150,9 @@ export class Session implements ModeCtx {
           ? 'fire'
           : mission?.id === this.world.infil.mission.id
             ? 'nachtfalke'
-            : 'mission'
+            : mission?.id === this.world.laserRange.mission.id
+              ? 'laserTrial'
+              : 'mission'
         : id;
     return this.modes.find((m) => m.id === key)!;
   }
@@ -154,6 +163,10 @@ export class Session implements ModeCtx {
     const d = this.dropRequest;
     this.dropRequest = false;
     return d;
+  }
+
+  get fireHeld() {
+    return this.input.isDown('Space') || this.input.isDown('KeyF') || this.touch.actionHeld;
   }
 
   takeAction() {
@@ -237,14 +250,14 @@ export class Session implements ModeCtx {
     this.showVehicleHelp();
     this.touch.setVehicleKind(this.stats.kind);
     if (this.stats.kind !== 'person') {
-      this.cockpit.setKind(this.stats.kind);
+      this.cockpit.setKind(this.stats.kind, this.stats.kind === 'plane' && !!this.stats.laserMuzzle);
       nightLights.attach(this.model.model, this.stats.size);
     }
   }
 
   /** Steuerungshilfe passend zu Fluggerät und Spielart (Löschwasser nur in der Löschmission) */
   private showVehicleHelp() {
-    this.hud.setVehicleKind(this.stats.kind, this.mode.canDrop?.(this.stats) ?? false, !!this.mode.ops);
+    this.hud.setVehicleKind(this.stats.kind, this.mode.canDrop?.(this.stats) ?? false, !!this.mode.ops, !!this.mode.fires);
   }
 
   /** Wetter und Uhrzeit an Himmel und Luft weitergeben */
@@ -286,6 +299,7 @@ export class Session implements ModeCtx {
     // laufende Missionen anhalten, damit hinter dem Menü nichts weiterläuft
     for (const m of this.modes) m.leave?.(this);
     this.paused = false;
+    this.world.traffic.visible = this.save.settings.traffic;
     this.msgs.clearAll();
     this.hud.setWarning(null);
     this.menu.show((chosen, chosenMode, chosenMission) => {
@@ -313,6 +327,7 @@ export class Session implements ModeCtx {
     this.airSpeed = this.stats.kind === 'plane' ? this.stats.stallSpeed * 1.8 : this.stats.kind === 'glider' ? 26 : 15;
     this.hour = mode.fixedHour ?? this.save.hour;
     this.weather = weatherInfo(mode.fixedWeather ?? this.save.weather);
+    this.world.traffic.visible = this.save.settings.traffic && !mode.noTraffic;
     this.showVehicleHelp();
     mode.begin(this);
     if (!launch.towing) this.setConditions(true);
@@ -436,6 +451,8 @@ export class Session implements ModeCtx {
         brake: vehicle.brake,
       });
     }
+    // Einziehfahrwerk: in der Luft weg, kurz über dem Boden wieder da
+    if (stats.kind === 'plane' && model.parts?.gear) model.parts.gear.visible = vehicle.onGround || this.agl < 40;
     if (model.rotor) model.rotor.rotation.y -= dt * (vehicle.onGround && vehicle.throttle < 0.4 ? 9 + vehicle.throttle * 30 : 26);
     if (model.tailRotor) model.tailRotor.rotation.x += dt * 45;
   }
@@ -590,7 +607,8 @@ export class Session implements ModeCtx {
     if (input.wasPressed('KeyB') || touch.wasPressed('drop')) this.dropRequest = true;
     if (input.wasPressed('KeyE') || input.wasPressed('Enter') || touch.wasPressed('action')) this.actionRequest = true;
     if (input.wasPressed('KeyL')) this.ops.toggleMap();
-    if (input.wasPressed('Space') || touch.wasPressed('restart')) this.startFlight();
+    const spaceRestarts = !this.mode.fires || (this.state !== 'flying' && this.endedFor > RESTART_DELAY);
+    if ((input.wasPressed('Space') && spaceRestarts) || touch.wasPressed('restart')) this.startFlight();
     if (input.wasPressed('KeyM') || touch.wasPressed('menu')) this.openMenu();
   }
 
@@ -651,6 +669,7 @@ export class Session implements ModeCtx {
     const w = this.world;
     const { touch, hud, save } = this;
 
+    this.endedFor = this.state === 'flying' ? 0 : this.endedFor + dt;
     if (this.state !== 'menu' && !this.menu.visible) this.handleKeys();
     hud.setOptions(this.controls.invertPitch, this.controls.assist);
     touch.setAssist(this.controls.assist);
@@ -703,6 +722,7 @@ export class Session implements ModeCtx {
     }
     this.updateCamera(dt);
     if (w.volcano.shake > 0.02 && !this.paused) this.rig.shake(w.volcano.shake);
+    this.mode.overlay?.(this);
     const camera = this.view.camera;
     w.terrainRenderer.update(camera.position);
     w.scenery.update(camera.position);

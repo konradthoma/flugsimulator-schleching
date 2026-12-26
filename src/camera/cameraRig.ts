@@ -44,7 +44,7 @@ export class CameraRig {
   }
 
   chase(v: VehiclePhysics, stats: VehicleStats, dt: number) {
-    const k = 1 - Math.exp(-dt * 4);
+    const k = 1 - Math.exp(-dt * (stats.cameraFollow ?? 4));
     const tmp = this.chaseTarget(v, stats, this.tmp);
     const camPos = this.pos;
     camPos.lerp(tmp, k);
@@ -52,7 +52,7 @@ export class CameraRig {
     if (camPos.y < minY) camPos.y = minY;
     this.camera.position.copy(camPos);
     v.getCameraForward(this.fwd);
-    this.look.lerp(tmp.copy(v.position).addScaledVector(this.fwd, 15), 1 - Math.exp(-dt * 8));
+    this.look.lerp(tmp.copy(v.position).addScaledVector(this.fwd, 15), 1 - Math.exp(-dt * Math.max(8, stats.cameraFollow ?? 0)));
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(this.look);
   }

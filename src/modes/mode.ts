@@ -8,6 +8,7 @@ import type { Messages } from '../ui/messages';
 import type { Sound } from '../game/sound';
 import type { TouchControls } from '../ui/touch';
 import type { OpsHud } from '../ui/opsHud';
+import type { CombatHud } from '../ui/combatHud';
 import type { VehicleStats } from '../vehicles';
 import type { VehiclePhysics } from '../vehicles/vehicle';
 
@@ -22,6 +23,7 @@ export interface ModeCtx {
   readonly sound: Sound;
   readonly touch: TouchControls;
   readonly ops: OpsHud;
+  readonly combat: CombatHud;
   /** Kamera (für Hinweise am Bildrand) */
   readonly camera: THREE.PerspectiveCamera;
   readonly vehicle: VehiclePhysics;
@@ -37,6 +39,8 @@ export interface ModeCtx {
   readonly airSpeed: number;
   /** Abwurftaste in diesem Bild gedrückt? (wird dabei verbraucht) */
   takeDrop(): boolean;
+  /** Feuertaste wird gehalten (Leertaste, F oder Aktionsknopf am Handy) */
+  readonly fireHeld: boolean;
   /** Aktionstaste in diesem Bild gedrückt? (wird dabei verbraucht) */
   takeAction(): boolean;
   /** Großzeile, Unterzeile und Zielpfeil oben in der Mitte */
@@ -59,7 +63,7 @@ export interface ModeCtx {
   rebuildScenery(): void;
 }
 
-export type ModeId = 'coins' | 'race' | 'free' | 'volcano' | 'mission' | 'fire' | 'nachtfalke';
+export type ModeId = 'coins' | 'race' | 'free' | 'volcano' | 'mission' | 'fire' | 'nachtfalke' | 'laserTrial';
 
 /** Eine Spielart: Münzen, Rennen, Freiflug, Vulkan, Missionen … */
 export interface GameMode {
@@ -72,6 +76,10 @@ export interface GameMode {
   readonly fixedWeather?: WeatherKind;
   /** Einsatz-Anzeigen statt normaler Steuerungshilfe */
   readonly ops?: boolean;
+  /** Laser an Bord: die Leertaste feuert und startet erst nach dem Ende neu */
+  readonly fires?: boolean;
+  /** Kein übriger Flugverkehr (die Einstellung des Spielers bleibt) */
+  readonly noTraffic?: boolean;
   /** Kein Hinweis zum Abheben am Start */
   readonly noStartHint?: boolean;
   /** Fluggerät hinstellen, Ziele vorbereiten (bei jedem Start) */
@@ -90,6 +98,8 @@ export interface GameMode {
   landed?(ctx: ModeCtx): void;
   /** Jedes Bild, auch in Pause und Menü (Anzeigen, Knöpfe, Sirene) */
   frame?(ctx: ModeCtx): void;
+  /** Jedes Bild, nachdem die Kamera steht (Anzeigen, die an Punkten der Welt hängen) */
+  overlay?(ctx: ModeCtx): void;
   /** Spielzeit läuft (nicht in der Pause) */
   tick?(dt: number): void;
   /** Mittlere Zeilen der Absturzmeldung (null = keine) – trägt bei Bedarf auch Punkte ein */
