@@ -253,6 +253,16 @@ body.touch #ops-map-btn { top: auto; left: max(28px, var(--safe-l)); bottom: cal
 #combat .hot .heat { stroke: #ff4b3a; animation: blink .3s steps(2) infinite; }
 #combat .cross small { display: none; position: absolute; top: 46px; left: -60px; width: 120px; text-align: center; font-size: 13px; font-weight: 800; letter-spacing: 1px; color: #ff7a5a; }
 #combat .cross.hot small { display: block; }
+#combat .cross.shielded small { top: 58px; }
+#combat .shield { position: absolute; top: 45px; left: -40px; width: 80px; display: flex; gap: 3px; }
+#combat .shield:empty { display: none; }
+#combat .shield i { flex: 1; height: 6px; border-radius: 2px; background: rgba(0,0,0,.5); box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); }
+#combat .shield i.on { background: #5fd0ff; box-shadow: none; }
+#combat .shield.empty { animation: blink .4s steps(2) infinite; }
+#combat .shield.empty i { background: #ff4b3a; }
+#combat .flash { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 120px 40px rgba(110,255,120,.75); }
+#combat .flash.on { animation: shieldflash .5s ease-out; }
+@keyframes shieldflash { from { opacity: 1; } to { opacity: 0; } }
 /* Rahmen um ein Ziel: vier Ecken */
 #combat .aim { --s: 20px; --c: rgba(255,190,90,.75); }
 #combat .aim.near { --c: #ffd23a; }
@@ -267,7 +277,9 @@ body.touch #ops-map-btn { top: auto; left: max(28px, var(--safe-l)); bottom: cal
 #combat .aim u { display: block; height: 100%; background: #ff4b3a; }
 /* Handy: Ort weglassen, dort ist das Fadenkreuz */
 body.touch.combat #hud-place { display: none; }
+body.touch.combat #hud-warning { width: max-content; max-width: 88vw; box-sizing: border-box; font-size: 16px; bottom: 32%; }
 .ops-edge.aim-arrow { color: #ffd23a; }
+.ops-edge.urgent { color: #ff4b3a; }
 
 /* ======================================================================
  * Anpassungen je Bildschirmgröße

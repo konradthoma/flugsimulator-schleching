@@ -278,7 +278,7 @@ export class PlaneMenu {
     let action = '';
     if (shop) {
       if (owned) action = `<span class="owned">✅ Gehört dir</span>`;
-      else if (v.kind === 'plane' && v.unlockMission) action = `<span class="price">🎖 Belohnung für die Mission „Operation Nachtfalke“</span>`;
+      else if (v.kind === 'plane' && v.unlockMission) action = `<span class="price">🎖 Belohnung für die Mission „${this.missions.find((m) => m.id === v.unlockMission)?.name ?? ''}“</span>`;
       else if (this.save.coins >= v.price) action = `<span class="buy" data-buy="${v.id}">Kaufen für ${v.price} 🪙</span>`;
       else action = `<span class="price">🔒 ${v.price} 🪙 <small>(dir fehlen ${v.price - this.save.coins})</small></span>`;
     }

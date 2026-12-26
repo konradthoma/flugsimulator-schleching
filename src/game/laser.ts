@@ -11,6 +11,9 @@ export interface LaserTarget {
   readonly maxHp: number;
   /** Rest davon; 0 = zerstört */
   hp: number;
+  /** Für die Pfeile am Bildrand: Rang (kleiner = wichtiger) und Zeichen */
+  readonly rank?: number;
+  readonly mark?: string;
 }
 
 /** Reichweite (m) */
@@ -19,7 +22,7 @@ export const LASER_RANGE = 1500;
 const HEAT_TIME = 3;
 const COOL_TIME = 2.5;
 /** Zielhilfe: so weit darf ein Ziel neben der Nase liegen (Grad) */
-const CONE_MOUSE = 4;
+const CONE_MOUSE = 5;
 const CONE_TOUCH = 7;
 /** Ein erfasstes Ziel geht erst etwas später wieder verloren (sonst flackert es am Rand) */
 const KEEP = 1.35;

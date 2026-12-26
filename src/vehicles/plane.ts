@@ -12,8 +12,12 @@ export interface PlaneStats extends VehicleBase {
   pitchRate: number;
   rollRate: number;
   yawRate: number;
-  /** Engere Kurven bei gleicher Schräglage und schnelleres Aufrichten mit Flughilfe (1 = wie alle) */
+  /** So viel engere Kurven bei voller Schräglage (ohne Angabe wie alle) */
   turnBoost?: number;
+  /** Steuereingaben dämpfen (Zeit in s); ohne Angabe wirken sie sofort */
+  smoothing?: number;
+  /** Wie schnell die Flughilfe aufrichtet (Standard 1,2) */
+  levelRate?: number;
   /** Mündung der Laserkanone (Modellkoordinaten); feuern kann sie nur in den passenden Missionen */
   laserMuzzle?: [number, number, number];
   /** Amphibium: kann auf Seen landen und dabei Löschwasser aufnehmen */
@@ -27,6 +31,32 @@ export interface PlaneStats extends VehicleBase {
 }
 
 /** @deprecated alter Name */
+
+/** Experimenteller Abfangjäger; die Laserkanone funktioniert nur in den Missionen, die ihn stellen. */
+export const STURMFALKE: PlaneStats = {
+  id: 'sturmfalke',
+  kind: 'plane',
+  price: 1500,
+  agility: 1,
+  size: 15,
+  name: 'Sturmfalke',
+  description: 'Experimenteller Abfangjäger. Schneller und wendiger als alles andere am Himmel.',
+  thrust: 45,
+  maxSpeed: 320, // ca. 1150 km/h
+  stallSpeed: 50,
+  pitchRate: 0.95,
+  rollRate: 2,
+  yawRate: 0.35,
+  turnBoost: 3,
+  smoothing: 0.15,
+  levelRate: 2.8,
+  cameraDistance: 28,
+  cameraFollow: 8,
+  unlockMission: 'invasion',
+  cockpit: [0, 1.2, -4.4],
+  laserMuzzle: [0, -0.45, -8.2],
+  build: buildSturmfalke,
+};
 
 /** Alle Flugzeuge, die man auswählen kann. */
 export const PLANES: PlaneStats[] = [
@@ -119,34 +149,8 @@ export const PLANES: PlaneStats[] = [
     cockpit: [0, 1.25, -5.3],
     build: buildMig29,
   },
+  STURMFALKE,
 ];
-
-/**
- * Experimenteller Abfangjäger mit Laserkanone. Wird von der Mission gestellt und steht deshalb
- * (noch) nicht in der Liste zum Auswählen.
- */
-export const STURMFALKE: PlaneStats = {
-  id: 'sturmfalke',
-  kind: 'plane',
-  price: 1500,
-  agility: 1,
-  size: 15,
-  name: 'Sturmfalke',
-  description: 'Experimenteller Abfangjäger. Schneller und wendiger als alles andere am Himmel.',
-  thrust: 45,
-  maxSpeed: 320, // ca. 1150 km/h
-  stallSpeed: 50,
-  pitchRate: 1.4,
-  rollRate: 3,
-  yawRate: 0.4,
-  turnBoost: 3,
-  cameraDistance: 28,
-  cameraFollow: 10,
-  unlockMission: 'invasion',
-  cockpit: [0, 1.2, -4.4],
-  laserMuzzle: [0, -0.45, -8.2],
-  build: buildSturmfalke,
-};
 
 export function getPlane(id: string): PlaneStats {
   return PLANES.find((p) => p.id === id) ?? PLANES[0];

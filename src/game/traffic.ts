@@ -34,7 +34,7 @@ export class Traffic {
   constructor(terrain: Terrain, count = 10) {
     const rand = seededRandom(99);
     const limit = terrain.half - 2500;
-    const models = PLANES.filter((p) => p.id !== 'blitz');
+    const models = PLANES.filter((p) => p.id !== 'blitz' && p.id !== 'sturmfalke');
 
     for (let i = 0; i < count; i++) {
       // die ersten drei kreisen über Schleching und dem Startgebiet

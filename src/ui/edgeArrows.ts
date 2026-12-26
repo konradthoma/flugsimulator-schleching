@@ -78,7 +78,7 @@ export class EdgeArrows {
       dy /= len;
       // Ränder frei lassen: oben die Anzeigen, unten am Handy Joystick und Knöpfe
       const mx = w / 2 - (!flying || w < 600 ? 34 : w < 1000 ? 250 : 340);
-      const top = h / 2 - (!flying ? Math.min(96, h * 0.22) : w < 600 ? h * 0.3 : Math.min(170, h * 0.35));
+      const top = h / 2 - (!flying ? Math.min(96, h * 0.22) : w < 600 ? h * 0.3 : h < 500 ? 80 : 170);
       const bottom = h / 2 - (touch ? Math.min(250, h * 0.3) : 110);
       const t = Math.min(mx / Math.max(Math.abs(dx), 1e-6), (dy < 0 ? top : bottom) / Math.max(Math.abs(dy), 1e-6));
       const x = Math.round(w / 2 + dx * t);

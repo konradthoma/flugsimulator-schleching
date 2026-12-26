@@ -303,6 +303,17 @@ export class Sound {
     this.tone(247, 0.13, 0.25, 'square', 0.06);
   }
 
+  /** Plasmakugel trifft den Schutzschild */
+  shieldHit() {
+    this.tone(880, 0, 0.08, 'square', 0.07);
+    this.tone(220, 0.02, 0.3, 'sawtooth', 0.12);
+  }
+
+  /** Letzte Sekunden der Uhr */
+  tick() {
+    this.tone(1200, 0, 0.05, 'square', 0.05);
+  }
+
   /** Ziel explodiert */
   boom() {
     this.tone(150, 0, 0.35, 'sawtooth', 0.16);

@@ -26,6 +26,7 @@ export function exposeForTesting(s: Session) {
     sky: w.sky,
     cockpit: s.cockpit,
     infil: w.infil,
+    invasion: w.invasion,
     /** Simulation vorspulen: Sekunden Spielzeit in 1/60-s-Schritten */
     advance: (seconds: number, keys: string[] = []) => s.advance(seconds, keys),
     /** Aktionstaste auslösen */
