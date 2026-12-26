@@ -63,7 +63,7 @@ export interface ModeCtx {
   rebuildScenery(): void;
 }
 
-export type ModeId = 'coins' | 'race' | 'free' | 'volcano' | 'mission' | 'fire' | 'nachtfalke' | 'laserTrial';
+export type ModeId = 'coins' | 'race' | 'free' | 'volcano' | 'mission' | 'fire' | 'nachtfalke' | 'laserTrial' | 'invasion';
 
 /** Eine Spielart: Münzen, Rennen, Freiflug, Vulkan, Missionen … */
 export interface GameMode {

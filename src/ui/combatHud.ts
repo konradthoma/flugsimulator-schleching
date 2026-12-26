@@ -22,6 +22,9 @@ export class CombatHud {
   private root: HTMLDivElement;
   private cross: HTMLDivElement;
   private ring: SVGCircleElement;
+  private shieldEl: HTMLDivElement;
+  private shieldKey = '';
+  private flashEl: HTMLDivElement;
   private frames: Frame[] = [];
   private arrows = new EdgeArrows();
   private items: EdgeItem[] = [];
@@ -36,10 +39,12 @@ export class CombatHud {
       <svg viewBox="-50 -50 100 100">
         <circle class="track" r="34" /><circle class="heat" r="34" transform="rotate(-90)" stroke-dasharray="${RING}" stroke-dashoffset="${RING}" />
         <path d="M-22 0H-9M9 0H22M0 -22V-9M0 9V22" /><circle class="dot" r="2" />
-      </svg><small>ÜBERHITZT</small></div>`;
+      </svg><div class="shield"></div><small>ÜBERHITZT</small></div><div class="flash"></div>`;
     // unter den übrigen Anzeigen
     document.getElementById('hud')!.prepend(this.root);
     this.cross = this.root.querySelector('.cross')!;
+    this.shieldEl = this.root.querySelector('.shield')!;
+    this.flashEl = this.root.querySelector('.flash')!;
     this.ring = this.root.querySelector('.heat')!;
     this.hide();
   }
@@ -52,6 +57,24 @@ export class CombatHud {
     this.arrows.update(null, null!, null!);
   }
 
+  /** Grünes Aufleuchten nach einem Treffer (0 = sofort aus) */
+  flash(strength: number) {
+    this.flashEl.classList.remove('on');
+    if (strength <= 0) return;
+    void this.flashEl.offsetWidth; // Animation neu starten
+    this.flashEl.classList.add('on');
+  }
+
+  /** Schildanzeige unter dem Fadenkreuz: ein Balken je Treffer */
+  private setShield(shield: { left: number; max: number } | null) {
+    const key = shield ? `${shield.left}/${shield.max}` : '';
+    if (key === this.shieldKey) return;
+    this.shieldKey = key;
+    this.shieldEl.innerHTML = shield ? Array.from({ length: shield.max }, (_, i) => `<i${i < shield.left ? ' class="on"' : ''}></i>`).join('') : '';
+    this.cross.classList.toggle('shielded', !!shield);
+    this.shieldEl.classList.toggle('empty', shield?.left === 0);
+  }
+
   /** Weltpunkt this.v → Bildschirm (Pixel) in this.v; false = hinter der Kamera */
   private project(camera: THREE.PerspectiveCamera): boolean {
     const v = this.v.applyMatrix4(camera.matrixWorldInverse);
@@ -62,7 +85,8 @@ export class CombatHud {
   }
 
   /** Jedes Bild, nachdem die Kamera steht */
-  update(camera: THREE.PerspectiveCamera, vehicle: VehiclePhysics, laser: Laser, targets: readonly LaserTarget[]) {
+  update(camera: THREE.PerspectiveCamera, vehicle: VehiclePhysics, laser: Laser, targets: readonly LaserTarget[], shield: { left: number; max: number } | null = null) {
+    this.setShield(shield);
     if (!this.shown) {
       this.shown = true;
       this.root.hidden = false;
@@ -106,7 +130,7 @@ export class CombatHud {
         f = this.frames[i] = { el, label: el.querySelector('span')!, bar: el.querySelector('u')!, key: '' };
       }
       const p = t.position;
-      this.items.push({ x: p.x, y: p.y, z: p.z, kind: 'aim-arrow', text: '◎', rank: 0 });
+      this.items.push({ x: p.x, y: p.y, z: p.z, kind: t.rank === 0 ? 'aim-arrow urgent' : 'aim-arrow', text: t.mark ?? '◎', rank: t.rank ?? 1 });
       const d = p.distanceTo(player);
       const depth = this.v.copy(p).distanceTo(camera.position);
       const visible = this.project(camera);
@@ -116,14 +140,15 @@ export class CombatHud {
       const near = d < LASER_RANGE;
       // Entfernung nur in Reichweite und am nächsten Ziel, damit sich die Texte nicht überdecken
       const size = Math.round(THREE.MathUtils.clamp(((t.radius * 2.6) / depth) * scale, near ? 30 : d < 4000 ? 20 : 12, 220));
+      const mark = t.mark && t.mark !== '◎' ? `${t.mark} ` : '';
       const label = !near && t !== nearest ? '' : d < 1000 ? `${Math.round(d / 10) * 10} m` : `${fmt1(d / 1000)} km`;
       const hp = Math.round((t.hp / t.maxHp) * 40);
-      const k = `${size}|${label}|${hp}|${near}|${t === laser.locked}`;
+      const k = `${size}|${mark}${label}|${hp}|${near}|${t === laser.locked}`;
       if (k === f.key) continue;
       f.key = k;
       f.el.className = `aim${near ? ' near' : ''}${t === laser.locked ? ' locked' : ''}${hp < 40 ? ' hurt' : ''}`;
       f.el.style.setProperty('--s', `${size}px`);
-      f.label.textContent = label;
+      f.label.textContent = mark + label;
       f.bar.style.width = `${hp * 2.5}%`;
     }
     this.arrows.update(this.items, camera, player, Infinity, true);

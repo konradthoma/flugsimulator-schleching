@@ -36,6 +36,7 @@ import { StepMissionMode } from '../modes/stepMission';
 import { FireMode } from '../modes/fire';
 import { NachtfalkeMode } from '../modes/nachtfalke';
 import { LaserTrialMode } from '../modes/laserTrial';
+import { InvasionMode } from '../modes/invasion';
 
 const TIME_SCALES = [1, 1.5, 2, 3];
 /** So lange nach dem Ende startet die Leertaste noch nicht neu, wenn sie vorher die Feuertaste war (s) */
@@ -115,7 +116,7 @@ export class Session implements ModeCtx {
     this.rig = new CameraRig(view.camera, world.terrain);
     view.panelSource = () => this.cockpit.panelHeight;
     world.volcano.onBlast = (d) => this.sound.rumble(THREE.MathUtils.clamp(1 - d / 12000, 0, 1));
-    this.modes = [new CoinsMode(this), new RaceMode(), new FreeMode(), new VolcanoMode(), new StepMissionMode(), new FireMode(this), new NachtfalkeMode(this), new LaserTrialMode(this)];
+    this.modes = [new CoinsMode(this), new RaceMode(), new FreeMode(), new VolcanoMode(), new StepMissionMode(), new FireMode(this), new NachtfalkeMode(this), new LaserTrialMode(this), new InvasionMode(this)];
     this.mode = this.modeFor(save.mode, null);
 
     this.stats = getVehicle(save.plane);
@@ -144,16 +145,15 @@ export class Session implements ModeCtx {
   // ---------- Spielart ----------
 
   private modeFor(id: SaveData['mode'], mission: Mission | null): GameMode {
-    const key =
-      id === 'missions'
-        ? mission?.id === this.world.fire.mission.id
-          ? 'fire'
-          : mission?.id === this.world.infil.mission.id
-            ? 'nachtfalke'
-            : mission?.id === this.world.laserRange.mission.id
-              ? 'laserTrial'
-              : 'mission'
-        : id;
+    const { fire, infil, laserRange, invasion } = this.world;
+    // Missionen mit eigenen Regeln; alle übrigen laufen über StepMissionMode
+    const special: Record<string, GameMode['id']> = {
+      [fire.mission.id]: 'fire',
+      [infil.mission.id]: 'nachtfalke',
+      [laserRange.mission.id]: 'laserTrial',
+      [invasion.mission.id]: 'invasion',
+    };
+    const key = id === 'missions' ? (special[mission?.id ?? ''] ?? 'mission') : id;
     return this.modes.find((m) => m.id === key)!;
   }
 
