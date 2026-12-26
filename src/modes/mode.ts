@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type { World } from '../core/world';
+import type { WeatherKind } from '../world/weather';
 import type { SaveData } from '../game/save';
 import type { Mission } from '../game/missions';
 import type { Hud } from '../ui/hud';
@@ -67,6 +68,8 @@ export interface GameMode {
   forcedVehicle?(): VehicleStats;
   /** Feste Uhrzeit; die Uhr steht dann still */
   readonly fixedHour?: number;
+  /** Festes Wetter (sonst das aus dem Menü) */
+  readonly fixedWeather?: WeatherKind;
   /** Einsatz-Anzeigen statt normaler Steuerungshilfe */
   readonly ops?: boolean;
   /** Kein Hinweis zum Abheben am Start */

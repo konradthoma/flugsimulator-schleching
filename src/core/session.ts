@@ -5,7 +5,7 @@ import { View } from './view';
 import { ControlReader } from './controls';
 import { CameraRig } from '../camera/cameraRig';
 import { mixEngine } from '../audio/engineMix';
-import { formatClock, weatherInfo } from '../world/weather';
+import { formatClock, weatherInfo, WeatherInfo } from '../world/weather';
 import { createPhysics, getVehicle, VehicleStats, withTurbo } from '../vehicles';
 import { paintGold, VehicleModel, VehiclePhysics } from '../vehicles/vehicle';
 import { animatePerson } from '../vehicles/person';
@@ -67,6 +67,8 @@ export class Session implements ModeCtx {
   model: VehicleModel;
   /** Uhrzeit im Spiel (Stunden) */
   hour: number;
+  /** Wetter im Spiel: aus dem Menü oder von der Spielart vorgegeben */
+  private weather: WeatherInfo;
   /** Zeitraffer: 1 = normal, 1.5, 2 oder 3 = schneller */
   timeScale: number;
   airSpeed = 0;
@@ -100,6 +102,7 @@ export class Session implements ModeCtx {
   constructor(readonly world: World, readonly view: View) {
     const save = this.save;
     this.hour = save.hour;
+    this.weather = weatherInfo(save.weather);
     this.timeScale = TIME_SCALES.includes(save.timeScale) ? save.timeScale : 1;
     this.menu = new PlaneMenu(save, world.missions.list, () => this.applySettings());
     this.rig = new CameraRig(view.camera, world.terrain);
@@ -246,7 +249,7 @@ export class Session implements ModeCtx {
 
   /** Wetter und Uhrzeit an Himmel und Luft weitergeben */
   private setConditions(respawn: boolean) {
-    const w = weatherInfo(this.save.weather);
+    const w = this.weather;
     this.world.sky.setConditions(w, this.hour);
     if (respawn) this.world.airmass.setConditions(w, this.hour, this.vehicle.position);
     else this.world.airmass.refresh(w, this.hour);
@@ -266,6 +269,7 @@ export class Session implements ModeCtx {
     this.sound.enabled = s.sound;
     this.sound.engineEnabled = s.engine;
     this.hour = this.save.hour;
+    this.weather = weatherInfo(this.save.weather);
     // nach „Spielstand löschen“ auch Zeitraffer neu übernehmen
     this.timeScale = TIME_SCALES.includes(this.save.timeScale) ? this.save.timeScale : 1;
     this.showTimeScale();
@@ -308,6 +312,7 @@ export class Session implements ModeCtx {
     else if (stats.kind === 'person' || (stats.kind === 'plane' && stats.unlockMission && !this.save.owned.includes(stats.id))) this.setVehicle(getVehicle(this.save.plane));
     this.airSpeed = this.stats.kind === 'plane' ? this.stats.stallSpeed * 1.8 : this.stats.kind === 'glider' ? 26 : 15;
     this.hour = mode.fixedHour ?? this.save.hour;
+    this.weather = weatherInfo(mode.fixedWeather ?? this.save.weather);
     this.showVehicleHelp();
     mode.begin(this);
     if (!launch.towing) this.setConditions(true);
@@ -443,7 +448,7 @@ export class Session implements ModeCtx {
     const save = this.save;
     const mode = this.mode;
     this.prevPos.copy(this.vehicle.position);
-    wind.update(dt, save.settings.wind || weatherInfo(save.weather).precipitation !== 'none');
+    wind.update(dt, save.settings.wind || this.weather.precipitation !== 'none');
     const controls = this.controls.read(this.vehicle, this.stats);
     // Beim Einsteigen und Anlassen der MiG gibt es noch keinen Schub
     if (mode.throttleLocked?.(this)) {
@@ -476,6 +481,7 @@ export class Session implements ModeCtx {
     mode.afterPhysics?.(this, dt);
     const vp = vehicle.position;
     if (reason) this.crash(reason);
+    else if (this.world.castle.collides(this.prevPos, vp)) this.crash('Gegen Schloss Herrenchiemsee geflogen!');
     else if (stats.kind === 'person' && vehicle.onGround && terrain.isWater(vp.x, vp.z)) this.crash('Im Wasser gelandet – mit dem ganzen Gepäck geht das nicht!');
     else if (vehicle.onGround && !amphibian && terrain.isWater(vp.x, vp.z)) this.crash('Im Wasser gelandet – dafür bräuchte man ein Wasserflugzeug!');
     else if (vehicle.onGround && amphibian && terrain.isWater(vp.x, vp.z) && !terrain.isLake(vp.x, vp.z)) this.crash('Im Fluss gelandet – zu schmal für den Pelikan!');
@@ -703,8 +709,10 @@ export class Session implements ModeCtx {
     w.sky.update(dt * (this.paused ? 0 : this.timeScale), camera.position, this.tmp.copy(w.airmass.wind).add(w.wind.velocity));
     w.nightLights.update(dt, w.sky.night);
     w.infil.base.setNight(w.sky.night);
+    w.castle.setNight(w.sky.night);
+    w.alarm.update(this.paused ? 0 : scaled, camera.position);
     w.airfield.setWind(w.airmass.wind);
-    const weather = weatherInfo(save.weather);
+    const weather = this.weather;
     const windSpeed = Math.hypot(w.airmass.wind.x, w.airmass.wind.z);
     const from = windFromDeg(w.airmass.wind.x, w.airmass.wind.z);
     hud.setWeatherLine(`🕐 ${formatClock(this.hour)} · ${weather.title} · 🌬 ${Math.round(windSpeed)} m/s aus ${compass8(from)}`);
