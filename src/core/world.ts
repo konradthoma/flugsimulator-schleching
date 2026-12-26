@@ -4,6 +4,8 @@ import { createSky } from '../world/sky';
 import { Scenery } from '../world/scenery';
 import { createMajorFeatures } from '../world/mapfeatures';
 import { Airfield } from '../world/airfield';
+import { AlarmLights } from '../world/alarmLights';
+import { Castle } from '../world/castle';
 import { Explosion, Shadow, Wind } from '../world/effects';
 import { Volcano } from '../world/volcano';
 import { AirMass } from '../world/airmass';
@@ -29,11 +31,15 @@ export async function buildWorld(scene: THREE.Scene) {
   scene.add(terrainRenderer.group);
   const airfield = new Airfield(terrain);
   scene.add(airfield.group);
+  const alarm = new AlarmLights(terrain, airfield);
+  scene.add(alarm.group);
+  const castle = new Castle(terrain);
+  scene.add(castle.group);
   const missions = new Missions(terrain, airfield);
   scene.add(missions.group, missions.decor);
   const infil = new Infiltration(terrain, airfield);
   scene.add(infil.group);
-  const keepFree = (x: number, z: number) => airfield.blocks(x, z) || missions.blocks(x, z) || infil.base.blocks(x, z);
+  const keepFree = (x: number, z: number) => airfield.blocks(x, z) || missions.blocks(x, z) || infil.base.blocks(x, z) || castle.blocks(x, z);
   scene.add(createMajorFeatures(terrain, keepFree));
   // Auf Handy und Tablet: Häuser und Bäume nicht ganz so weit zeigen
   const lowDetail = window.matchMedia('(pointer: coarse)').matches;
@@ -73,7 +79,7 @@ export async function buildWorld(scene: THREE.Scene) {
   missions.list.push(infil.mission);
   const places = new PlaceNames(terrain, airfield);
 
-  return { scene, sky, terrain, terrainRenderer, airfield, missions, infil, scenery, coins, race, traffic, shadow, explosion, wind, volcano, airmass, nightLights, launch, fire, places };
+  return { scene, sky, terrain, terrainRenderer, airfield, alarm, castle, missions, infil, scenery, coins, race, traffic, shadow, explosion, wind, volcano, airmass, nightLights, launch, fire, places };
 }
 
 export type World = Awaited<ReturnType<typeof buildWorld>>;

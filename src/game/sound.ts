@@ -238,8 +238,8 @@ export class Sound {
 
   private sirenNodes?: { osc: OscillatorNode; lfo: OscillatorNode; gain: GainNode };
 
-  /** Alarmsirene der Basis (auf- und abschwellender Heulton) */
-  siren(active: boolean) {
+  /** Alarmsirene (auf- und abschwellender Heulton); volume 0..1, z. B. leiser mit der Entfernung */
+  siren(active: boolean, volume = 1) {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running') return;
     if (!this.sirenNodes) {
@@ -263,7 +263,7 @@ export class Sound {
       this.sirenNodes = { osc, lfo, gain };
     }
     const on = active && this.enabled;
-    glide(this.sirenNodes.gain.gain, on ? 0.035 : 0, ctx.currentTime, 0.3);
+    glide(this.sirenNodes.gain.gain, on ? 0.035 * volume : 0, ctx.currentTime, 0.3);
   }
 
   crash() {

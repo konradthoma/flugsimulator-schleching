@@ -45,6 +45,16 @@ export class Airfield {
     return this.center.clone().addScaledVector(this.dir, -this.length / 2 + 40);
   }
 
+  /** Zwei Stellen auf dem First des Hangars (für Warnlichter) */
+  get hangarRoof(): THREE.Vector3[] {
+    // der First läuft entlang der Bahn
+    return [-13, 13].map((d) => {
+      const p = this.hangarPos.clone().addScaledVector(this.dir, d);
+      p.y = this.terrain.heightAt(this.hangarPos.x, this.hangarPos.z) + 15;
+      return p;
+    });
+  }
+
   get heading(): number {
     return headingOf(this.dir.x, this.dir.z);
   }
