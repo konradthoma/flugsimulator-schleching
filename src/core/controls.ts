@@ -24,6 +24,7 @@ export class ControlReader {
       roll: clampAxis(input.axis('ArrowLeft', 'ArrowRight') + touch.roll),
       yaw: input.axis('KeyA', 'KeyD'),
       assist: this.assist,
+      stick: touch.stickActive,
     };
     if (vehicle instanceof PersonPhysics) {
       vehicle.sneakKey = input.isDown('ShiftLeft') || input.isDown('ShiftRight') || touch.duck;

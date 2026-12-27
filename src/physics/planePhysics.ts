@@ -8,8 +8,8 @@ import { G } from '../util/constants';
  * Eingabe dämpfen: kleine Ausschläge feiner, Aufbau weich. Loslassen wirkt viel schneller,
  * sonst dreht der Jet nach dem Tastendruck noch spürbar weiter.
  */
-function soften(now: number, input: number, time: number, dt: number) {
-  const target = Math.sign(input) * Math.abs(input) ** 1.6;
+function soften(now: number, input: number, time: number, curve: number, dt: number) {
+  const target = Math.sign(input) * Math.abs(input) ** curve;
   const easing = Math.abs(target) < Math.abs(now) || target * now < 0;
   return now + (target - now) * (1 - Math.exp(-dt / (easing ? time * 0.3 : time)));
 }
@@ -137,8 +137,12 @@ export class PlanePhysics implements VehiclePhysics {
       let roll = c.roll;
       let pitch = c.pitch;
       if (s.smoothing) {
-        roll = this.softRoll = soften(this.softRoll, roll, s.smoothing, dt);
-        pitch = this.softPitch = soften(this.softPitch, pitch, s.smoothing, dt);
+        // Der Joystick am Handy ist schon fein dosierbar: direkter und kräftiger als die Tasten
+        const time = c.stick ? s.smoothing * 0.4 : s.smoothing;
+        const curve = c.stick ? 1.2 : 1.6;
+        const gain = c.stick ? (s.stickGain ?? 1) : 1;
+        roll = this.softRoll = soften(this.softRoll, roll * gain, time, curve, dt);
+        pitch = this.softPitch = soften(this.softPitch, pitch * gain, time, curve, dt);
       }
       let rollInput = roll * s.rollRate * effect;
       let pitchInput = pitch * s.pitchRate * effect;

@@ -46,6 +46,7 @@ export interface VehicleControls {
   roll: number; // +1 nach rechts (Hubschrauber: nach rechts drehen)
   yaw: number; // +1 Seitenruder rechts (Hubschrauber: seitwärts nach rechts)
   assist: boolean; // Flughilfe
+  stick?: boolean; // Handy-Joystick wird gerade berührt
 }
 
 export type GroundFn = (x: number, z: number) => number;
