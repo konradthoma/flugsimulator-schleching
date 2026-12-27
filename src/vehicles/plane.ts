@@ -16,6 +16,8 @@ export interface PlaneStats extends VehicleBase {
   turnBoost?: number;
   /** Steuereingaben dämpfen (Zeit in s); ohne Angabe wirken sie sofort */
   smoothing?: number;
+  /** Verstärkung für den Handy-Joystick (nur mit smoothing) */
+  stickGain?: number;
   /** Wie schnell die Flughilfe aufrichtet (Standard 1,2) */
   levelRate?: number;
   /** Mündung der Laserkanone (Modellkoordinaten); feuern kann sie nur in den passenden Missionen */
@@ -49,6 +51,7 @@ export const STURMFALKE: PlaneStats = {
   yawRate: 0.35,
   turnBoost: 3,
   smoothing: 0.15,
+  stickGain: 1.25,
   levelRate: 2.8,
   cameraDistance: 28,
   cameraFollow: 8,
